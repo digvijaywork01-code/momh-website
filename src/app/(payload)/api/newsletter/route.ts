@@ -18,9 +18,10 @@
  *   6. Already subscribed                              → 200 { ok: true } (no hint, so
  *                                                        nobody can probe who is on the list)
  *   7. Save                                            → 200 { ok: true }
- *   8. New subscriber only: the team notice and the visitor's thank-you
- *      email, as on the SS site, sent right after the answer
- *      (src/utilities/newsletterEmails.ts); a send failure never changes it.
+ *   8. New subscriber only, and only while NEWSLETTER_EMAILS is "on": the
+ *      team notice and the visitor's thank-you email, as on the SS site,
+ *      sent right after the answer (src/utilities/newsletterEmails.ts); a
+ *      send failure never changes it. Off by default: see that file.
  * Each sign-up is also mirrored into the Twenty CRM (src/utilities/twentyCrm.ts),
  * as on the SS site; a CRM failure never changes the answer.
  * Every spam refusal (1, 2, 3, 5) answers with the same visitor line; the
@@ -176,7 +177,8 @@ export const POST = async (req: NextRequest): Promise<NextResponse> => {
       throw err
     }
 
-    // 8. New subscriber: team notice + thank-you, after the answer.
+    // 8. New subscriber: team notice + thank-you, after the answer (sends
+    //    nothing unless NEWSLETTER_EMAILS is "on").
     after(() => sendNewsletterEmails({ id: saved.id, email, createdAt: saved.createdAt }))
     return NextResponse.json({ ok: true })
   } catch (err) {

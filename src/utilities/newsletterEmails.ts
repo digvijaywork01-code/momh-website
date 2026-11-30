@@ -10,6 +10,14 @@
  * first, as for enquiries: near Resend's daily limit the last send goes to
  * the team rather than to the visitor's thank-you. With no RESEND_API_KEY
  * nothing is sent. Never throws.
+ *
+ * OFF UNLESS SWITCHED ON: both emails are sent only when NEWSLETTER_EMAILS
+ * is "on" (set on Vercel by the site owner). The Museum's Resend plan allows
+ * 100 emails a day. Two per new subscriber would use most of that, and once
+ * the limit is reached the enquiry emails stop for the rest of the day too.
+ * Until the plan has room, a sign-up is saved (and mirrored to the CRM) as
+ * before and sends no email, which is what the live site did before this
+ * file existed. Any other value, or none, means off.
  */
 
 import {
@@ -109,6 +117,9 @@ const teamEmailHTML = (email: string, savedAt?: string) => {
   )
 }
 
+/** True only when the site owner has switched the two newsletter emails on. */
+export const newsletterEmailsOn = (): boolean => process.env.NEWSLETTER_EMAILS === 'on'
+
 export const sendNewsletterEmails = async ({
   id,
   email,
@@ -119,6 +130,7 @@ export const sendNewsletterEmails = async ({
   email: string
   createdAt?: string
 }): Promise<void> => {
+  if (!newsletterEmailsOn()) return
   try {
     const resend = getResend()
     if (!resend) return
