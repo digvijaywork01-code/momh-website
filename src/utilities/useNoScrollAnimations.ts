@@ -37,6 +37,7 @@ const NO_ANIM_PATHS = [
   '/accessibility',
   '/press',
   '/testimonials',
+  '/colours-story',
 ]
 
 export const useNoScrollAnimations = (): boolean => {

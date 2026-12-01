@@ -96,6 +96,32 @@
  * above. After the deploy, check /testimonials returns 200 and the footer's
  * Testimonials is a link.
  *
+ * COLOUR'S STORY (feat/colours-story-page, the page moved from
+ * sunitashekhawat.com) needs a migration and 13 new photos, in this order:
+ *   1. step 1: `pnpm payload migrate` adds the Meenakari Colours block's empty
+ *      tables (20261201_065559_colours_story; the live site ignores them);
+ *   2. upload-media.mts with SET=colours-story, a dry run, then APPLY (see its
+ *      header; production's DATABASE_URI and BLOB_READ_WRITE_TOKEN): the 13
+ *      photos in media/colours-story/;
+ *   3. this script: the dry run (colours-story "will add"; the other live
+ *      pages print "already there and identical, skip", except sitemap, which
+ *      differs until step 4, and any page edited in the admin since its file
+ *      was written: on 1 Dec press and cookies-policy), APPLY with
+ *      ONLY=colours-story ALLOW_PARTIAL=1, and deploy straight after;
+ *   4. once that deploy is live and /colours-story returns 200:
+ *      sitemap-colours-link.mts, a dry run, then APPLY (see its header), adds
+ *      Colour's Story to the Site Map page's About column, after The
+ *      Architecture; then purge Vercel's Data Cache and check /sitemap twice,
+ *      ten minutes later. sitemap.json already carries that link, so from then
+ *      on this script prints "already there and identical, skip" for sitemap.
+ *      (sitemap.xml lists /colours-story from the deploy itself.)
+ * The same deploy adds "Colour's Story" as the last link of the header's bar
+ * and phone menu on every page, so the page must be added (step 3) before it:
+ * otherwise that link opens "page not found". Before the run, someone must
+ * confirm the Koon-e-Kabouter chapter's photos may be shown (its rightsCleared
+ * tick). The page uses MOMH's own fonts (Cormorant and Gill Sans). After the deploy,
+ * check /colours-story and /colours-story#koon-e-kabouter return 200.
+ *
  * WHAT IT DOES
  *   - Dry run by default: prints what it would do and writes nothing.
  *   - Writes only with APPLY=1 and CONFIRM_DB=<the database name it prints>.
@@ -133,10 +159,10 @@ import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-// The newest migration these pages need (Review Carousel; it comes after
-// 20261021_093343_site_map_block, the Press Grid and
-// 20261016_104012_contact_page_fields, so those are applied too).
-const MIGRATION = '20261021_131045_review_carousel_block'
+// The newest migration these pages need (the Meenakari Colours block, for the
+// Colour's Story; it comes after the Review Carousel, 20261021_093343_site_map_block,
+// the Press Grid and 20261016_104012_contact_page_fields, so those are applied too).
+const MIGRATION = '20261201_065559_colours_story'
 // Placeholders a page's JSON may use, and the media file each one stands for.
 const MEDIA: Record<string, string> = {
   __OG_MEDIA_ID__: 'og-momh.jpg', // the share image
@@ -375,8 +401,10 @@ const missingFiles: string[] = []
 const fileRows: string[] = []
 // The photos shipped with the pages (media/<set>/manifest.json, uploaded by
 // upload-media.mts). A photo a page uses must still be that photo: same pixel
-// size, same stored size (Payload re-saves a photo without its embedded
-// metadata; worked out here the same way) and same alt text. Checked only for
+// size, same stored size and same alt text. The stored size is the re-saved one
+// (Payload 3.48 re-saved every upload without its embedded metadata; worked out
+// here the same way) or the file's own (3.94 keeps a photo that needs no change
+// as it is, as upload-media.mts allows: the Colour's Story photos). Checked only for
 // pages this run adds (below), so a later alt-text edit in the admin does not
 // block releasing other pages.
 const sharp = (await import(pathToFileURL(requireFromRepo.resolve('sharp')).href)).default
@@ -404,7 +432,7 @@ for (const slug of slugs) {
       const stored = (await sharp(buf).rotate().toBuffer()).length
       const diff = [
         (m.width !== shipped.width || m.height !== shipped.height) && `pixels ${m.width}x${m.height} vs ${shipped.width}x${shipped.height}`,
-        m.filesize !== stored && `stored size ${m.filesize} vs ${stored}`,
+        m.filesize !== stored && m.filesize !== buf.length && `stored size ${m.filesize} vs ${stored} (or ${buf.length})`,
         (m.alt || '') !== shipped.alt && `alt text "${m.alt || ''}" vs the manifest's`,
       ].filter(Boolean)
       if (diff.length) shippedDiff.set(filename, `media ${m.id} differs from media/${shipped.set}/manifest.json (${diff.join(', ')})`)
