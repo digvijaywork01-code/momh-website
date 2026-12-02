@@ -112,6 +112,11 @@ const PAGE_CLASSES = [
   // empty space above the large heading's letters, so the gap is equal to the
   // eye. Important, to win over Section Intro's rule for text under the photo.
   '[@media_screen_and_(min-width:768px)]:[&>.image-banner+section]:!pb-[54px] [@media_screen_and_(min-width:768px)]:[&>.image-banner+section+section]:!pt-[49px]',
+  // iPads (upright, or sideways on a touch screen): the site's even 64px tablet
+  // gap instead, from the sentence to the band's heading (Section Intro's own
+  // tablet padding below, none at the top of the band).
+  '[@media(min-width:768px)_and_(orientation:portrait)]:[&>.image-banner+section.section-intro]:!pb-[57px] [@media(min-width:768px)_and_(orientation:portrait)]:[&>.image-banner+section+section.bg-ivory]:!pt-0',
+  '[@media(min-width:1024px)_and_(orientation:landscape)_and_(hover:none)]:[&>.image-banner+section.section-intro]:!pb-[57px] [@media(min-width:1024px)_and_(orientation:landscape)_and_(hover:none)]:[&>.image-banner+section+section.bg-ivory]:!pt-0',
   '[@media_screen_and_(max-width:767.98px)]:[&>.image-banner+section]:!pb-[38px] [@media_screen_and_(max-width:767.98px)]:[&>.image-banner+section+section]:!pt-[35px]',
   // lg+, title -> first text line 2.115vw (40.6pt); 23px + 0.95 x body size
   // is the measured type between them at zero margin.
