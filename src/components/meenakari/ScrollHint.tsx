@@ -14,6 +14,15 @@ import { scrollGoal, smoothScrollTo } from "./SmoothScroll";
  * The arrow glides through the drawing's reveal, as Cartier's does (OpenerReveal claims
  * "mc:discover" while the opener is pinned); where there is no reveal (a tablet, no WebGL), it
  * glides the page to the story, the end of the opener under the header.
+ * On a phone or an iPad (a touch screen: no mouse or trackpad that can hover) the opener holds the
+ * page still and only this arrow opens the drawing (owner, 1 Dec: "On mobile and ipad when this page
+ * open then remove scroll, as sketch page will open only one when user click on below Click to
+ * discover"; OpenerReveal), so there it reads "Click to discover" (laptops keep "Scroll to discover").
+ * Both lines are in the server HTML and CSS picks one, so neither flashes: the touch one on a touch
+ * screen where the drawing can open, which is where the reveal's own attribute is on <html> (a phone's
+ * pin, data-mc-phone-pin; an iPad on its side, data-header-links; both set before the first paint on a
+ * full load, headerLinks.ts). Without WebGL that attribute goes, and so does the touch line. The
+ * arrow's accessible name is the line on show (one hidden copy of each inside it, switched the same way).
  *
  * White on the colour photo (user, 27 Oct: "keep the text white"; no name: "remove Kabutri
  * Laal"), the brand charcoal once the drawing is shown (html[data-header-tone=dark], as the
@@ -55,6 +64,14 @@ const ARROW =
   "rounded-full border-[1.5px] border-current bg-transparent text-current transition-colors duration-300 " +
   "[@media(hover:hover)]:hover:bg-[var(--hint-fg)] [@media(hover:hover)]:hover:text-[var(--hint-bg)] " +
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current";
+// Which line shows (above): "Scroll to discover" except on a touch screen (not a mouse or trackpad that
+// can hover, motion.ts finePointer) whose drawing can open; there "Click to discover".
+const SCROLL_WORDS =
+  "[@media_not_all_and_(hover:hover)_and_(pointer:fine)]:[html[data-mc-phone-pin]_&]:hidden " +
+  "[@media_not_all_and_(hover:hover)_and_(pointer:fine)]:[html[data-header-links]_&]:hidden";
+const CLICK_WORDS =
+  "hidden [@media_not_all_and_(hover:hover)_and_(pointer:fine)]:[html[data-mc-phone-pin]_&]:inline " +
+  "[@media_not_all_and_(hover:hover)_and_(pointer:fine)]:[html[data-header-links]_&]:inline";
 
 export default function ScrollHint({ chapterId }: Props) {
   const ref = useRef<HTMLDivElement>(null);
@@ -89,11 +106,14 @@ export default function ScrollHint({ chapterId }: Props) {
       className={HINT}
       style={vars({ "hint-ink": STORY.paperInk, "hint-paper": STORY.paper })}
     >
-      {/* The button says the line. */}
+      {/* The button says the line: the copy inside it that is not display:none, as the line above. */}
       <p aria-hidden="true" className={LINE}>
-        {COPY.scrollToDiscover}
+        <span className={SCROLL_WORDS}>{COPY.scrollToDiscover}</span>
+        <span className={CLICK_WORDS}>{COPY.clickToDiscover}</span>
       </p>
-      <button type="button" aria-label={COPY.scrollToDiscover} className={ARROW} onClick={discover}>
+      <button type="button" className={ARROW} onClick={discover}>
+        <span className={`sr-only ${SCROLL_WORDS}`}>{COPY.scrollToDiscover}</span>
+        <span className={`sr-only ${CLICK_WORDS}`}>{COPY.clickToDiscover}</span>
         <svg aria-hidden="true" viewBox="0 0 12 16" className="h-[40%] w-auto" fill="none" stroke="currentColor" strokeWidth="2">
           <path d="M6 1v13M1.5 9.5 6 14l4.5-4.5" />
         </svg>

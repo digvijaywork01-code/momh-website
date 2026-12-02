@@ -349,3 +349,10 @@ export const FULL_BLEED_SIZES = "100vw";
 export const PHONE_COLUMN_SIZES = `calc(100vw - ${2 * PHONE_INTERIM.side}px)`;
 /** Phone sizes for one plaque in the interim row (about 72 px at 390). */
 export const PHONE_PLAQUE_SIZES = `${Math.ceil((PHONE_INTERIM.rowMax * PLAQUES[2].w) / PLAQUE_ROW.w)}px`;
+/** The row's width cap on a tablet held upright (PlaqueRow's TABLET_ROW; owner, 1 Dec: bigger plaques on iPad). */
+export const TABLET_ROW_MAX = 675;
+/** `sizes` for one plaque of that tablet row (about 152 px), put ahead of the phone's 72 px (final test,
+ *  2 Dec: the tiles grew but still loaded the phone's small file). */
+export const TABLET_PLAQUE_SIZES =
+  `(min-width: 600px) and (max-width: 1366.98px) and (orientation: portrait) and (hover: none) ` +
+  `${Math.ceil((TABLET_ROW_MAX * PLAQUES[2].w) / PLAQUE_ROW.w)}px`;

@@ -573,8 +573,15 @@ const VIDEO_IN_MS = 150;
 const VIDEO_SWITCH_MS = 1200;
 const VIDEO_OUT_MS = 1500;
 const VIDEO_WAIT_MS = 400;
+/** On a touch screen the video has longer (owner, 1 Dec, on a phone through the share link: "most
+ *  of the time shows previous gradient effect not video transition effect"): a phone may still be
+ *  fetching it, or start it slowly. The finger's press look (PlaquePress) covers the wait, and if
+ *  its bytes are not in yet the click waits for them within this time too. */
+const VIDEO_WAIT_TOUCH_MS = 900;
+/** A touch screen: no mouse or trackpad that hovers (motion.ts finePointer). */
+const touchScreen = () => !window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 
-type Clip = { video: HTMLVideoElement; back: string };
+type Clip = { video: HTMLVideoElement; back: string; inUse: boolean };
 const clips = new Map<Gem, Clip>();
 
 /** The gem's video, made on first use (its bytes fetched into memory, or else streamed); null
@@ -590,15 +597,33 @@ function clipFor(gem: Gem): Clip | null {
   video.setAttribute("playsinline", "");
   video.preload = "auto";
   video.style.cssText = "position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:cover;";
+  const clip: Clip = { video, back: source.back, inUse: false };
+  // A touch screen warms the video once its bytes are in: an iPhone decodes nothing until a video
+  // plays, so the first tap's play() could miss VIDEO_WAIT_TOUCH_MS. It plays muted for a moment,
+  // off the page, and goes back to its start (unless a tap's transition has taken it meanwhile).
+  const warm = () => {
+    if (!touchScreen()) return;
+    video.play().then(
+      () => {
+        if (clip.inUse) return;
+        video.pause();
+        video.currentTime = 0;
+      },
+      () => {},
+    );
+  };
   fetch(source.url)
     .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(`${r.status}`))))
     .then((blob) => {
       video.src = URL.createObjectURL(blob);
+      warm();
     })
     .catch(() => {
-      if (!video.getAttribute("src")) video.src = source.url;
+      if (!video.getAttribute("src")) {
+        video.src = source.url;
+        warm();
+      }
     });
-  const clip = { video, back: source.back };
   clips.set(gem, clip);
   return clip;
 }
@@ -612,6 +637,7 @@ function playVideoTransition(clip: Clip, overlay: HTMLElement, options: Options)
   const { onCovered, onDone } = options;
   const { video } = clip;
   busy = true;
+  clip.inUse = true;
   const html = document.documentElement;
   const timers: number[] = [];
   const later = (ms: number) => new Promise<void>((resolve) => timers.push(window.setTimeout(resolve, ms)));
@@ -627,6 +653,7 @@ function playVideoTransition(clip: Clip, overlay: HTMLElement, options: Options)
   const reset = () => {
     if (done) return;
     done = true;
+    clip.inUse = false;
     timers.forEach((t) => window.clearTimeout(t));
     video.pause();
     if (shown) {
@@ -644,11 +671,18 @@ function playVideoTransition(clip: Clip, overlay: HTMLElement, options: Options)
     onDone();
   };
 
-  // play() settles once the video plays, or fails (no source yet, or refused).
-  const playing = (): Promise<boolean> => {
-    if (!video.getAttribute("src")) return Promise.resolve(false);
+  // play() settles once the video plays, or fails (no source yet, or refused). On a touch screen
+  // it has VIDEO_WAIT_TOUCH_MS, the wait for its bytes included.
+  const playing = async (): Promise<boolean> => {
+    const touch = touchScreen();
+    const until = performance.now() + (touch ? VIDEO_WAIT_TOUCH_MS : VIDEO_WAIT_MS);
+    while (!video.getAttribute("src")) {
+      if (!touch || done || performance.now() >= until) return false;
+      await later(50);
+    }
     video.currentTime = 0;
-    return Promise.race([video.play().then(() => true, () => false), later(VIDEO_WAIT_MS).then(() => false)]);
+    const left = touch ? Math.max(50, until - performance.now()) : VIDEO_WAIT_MS;
+    return Promise.race([video.play().then(() => true, () => false), later(left).then(() => false)]);
   };
 
   const run = async () => {
@@ -660,6 +694,7 @@ function playVideoTransition(clip: Clip, overlay: HTMLElement, options: Options)
         video.pause();
         timers.forEach((t) => window.clearTimeout(t));
         done = true;
+        clip.inUse = false;
         busy = false;
         smoke = playSmokeTransition(options);
         return;

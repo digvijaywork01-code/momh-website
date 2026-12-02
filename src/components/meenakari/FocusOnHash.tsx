@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { HERO_ID } from "./copy";
 import { getMotion, mayAnimate } from "./motion";
 import { canGemTransition, isGem, playGemTransition, prepareGemTransition } from "./colourTransition";
+import { endPress, holdPress, pressStartFor } from "./PlaquePress";
 
 /*
  * Makes the CSS-only chapter switch (ChapterStage, :target) work with Next's App Router
@@ -46,6 +47,12 @@ import { canGemTransition, isGem, playGemTransition, prepareGemTransition } from
  *    pick of the view already showing, the jump is plain (reduced motion plays it, as Cartier). Modifier and
  *    middle clicks are never touched (new tab as usual). The lockup back to the hero stays
  *    a plain jump.
+ *    A tap (a finger or a pen, PlaquePress) shows the plaque's look first (owner, 1 Dec: "show the
+ *    laptop look first"): the colour starts FILM_AFTER_PRESS_MS after the finger went down, so the
+ *    look is seen, and the look is held until the colour covers the screen. A second tap, or any
+ *    link, during that wait is ignored as during the colour; Back, Forward or leaving the page in
+ *    the wait cancels it. A mouse, a trackpad, the keyboard and a finger on a laptop's touchscreen
+ *    (PlaquePress isPressPointer) start the colour at once, as before.
  * 6. Prefetch. A chapter's images are lazy, so a hidden chapter costs nothing. After a
  *    150 ms hover on its plaque, on focus, or at the first touch, the chapter's opener is
  *    switched to eager, so it is usually there when it opens.
@@ -59,6 +66,8 @@ type Props = {
 };
 
 const DWELL_MS = 150;
+/** A tap on the live plaque: its colour starts this long after the finger went down (owner, 1 Dec). */
+const FILM_AFTER_PRESS_MS = 500;
 /** Resolves once an image can be painted (or has failed). */
 const imageReady = (img: HTMLImageElement): Promise<unknown> => {
   if (img.complete) return img.decode().catch(() => undefined);
@@ -88,8 +97,11 @@ export default function FocusOnHash({ anchors }: Props) {
   useEffect(() => {
     const live = new Set(key ? key.split("|") : []);
     let dwell = 0;
-    // The running colour transition: its stop function, and a second pick is ignored meanwhile.
+    // The running colour transition (or one waiting for a tap's look): its stop function, and a second
+    // pick is ignored meanwhile.
     let stopTransition: (() => void) | null = null;
+    // The wait before a tapped plaque's colour starts (FILM_AFTER_PRESS_MS), while it runs.
+    let filmTimer = 0;
     const known = (id: string) => live.has(id) || id === HERO_ID;
     let last = idOf(window.location.hash);
     // The chapter was opened, or the way back taken, from the keyboard (a click with no pointer
@@ -144,6 +156,8 @@ export default function FocusOnHash({ anchors }: Props) {
     };
 
     const onHashChange = () => {
+      // The page moved (Back, Forward) while a tapped plaque's colour waited to start: no colour.
+      if (filmTimer) stopTransition?.();
       // A new entry (the address bar, a script's location.hash) has no state until stamp() below; Back
       // and Forward land on one already stamped, where the browser has put the reader's place back.
       const newEntry = window.history.state == null;
@@ -210,24 +224,62 @@ export default function FocusOnHash({ anchors }: Props) {
         go();
         return;
       }
-      // From the clicked plaque's centre.
-      const box = a.getBoundingClientRect();
-      let ended = false;
-      const stop = playGemTransition({
-        x: box.left + box.width / 2,
-        y: box.top + box.height / 2,
-        gem,
-        video: !getMotion().saveData,
-        onCovered: () => {
+      const play = () => {
+        // From the clicked plaque's centre.
+        const box = a.getBoundingClientRect();
+        let ended = false;
+        const stop = playGemTransition({
+          x: box.left + box.width / 2,
+          y: box.top + box.height / 2,
+          gem,
+          video: !getMotion().saveData,
+          onCovered: () => {
+            go();
+            return openerReady(id);
+          },
+          onDone: () => {
+            ended = true;
+            stopTransition = null;
+            // Normally already flat: the hash change under the colour ended the press. Not when Back
+            // or Forward won meanwhile (go() did nothing).
+            endPress(a);
+          },
+        });
+        if (!ended) stopTransition = stop;
+      };
+      // A finger or a pen on this plaque (PlaquePress): its look is held, and the colour starts
+      // FILM_AFTER_PRESS_MS after the finger went down. Anything else (a mouse, a key): at once.
+      const pressedAt = pressStartFor(a);
+      if (pressedAt === null) {
+        play();
+        return;
+      }
+      holdPress(a);
+      const wait = pressedAt + FILM_AFTER_PRESS_MS - performance.now();
+      if (wait <= 0) {
+        play();
+        return;
+      }
+      const cancel = () => {
+        window.clearTimeout(filmTimer);
+        filmTimer = 0;
+        stopTransition = null;
+        endPress(a);
+      };
+      filmTimer = window.setTimeout(() => {
+        filmTimer = 0;
+        stopTransition = null;
+        if (here.href !== from) {
+          endPress(a);
+        } else if (!canGemTransition()) {
+          // The overlay went meanwhile: the plain jump, as above.
+          endPress(a);
           go();
-          return openerReady(id);
-        },
-        onDone: () => {
-          ended = true;
-          stopTransition = null;
-        },
-      });
-      if (!ended) stopTransition = stop;
+        } else {
+          play();
+        }
+      }, wait);
+      stopTransition = cancel;
     };
 
     // Prefetch a chapter's opener before it is chosen (the chapter's images are lazy).
@@ -254,13 +306,22 @@ export default function FocusOnHash({ anchors }: Props) {
     };
     const onOut = () => window.clearTimeout(dwell);
     const onFocusIn = (e: FocusEvent) => prefetch(e.target);
+    // Leaving the page while a tapped plaque's colour waits: no colour on a return from the back-forward cache.
+    const onPageHide = () => {
+      if (filmTimer) stopTransition?.();
+    };
 
     // Get the transition's smoke worker and its video ready once the page has settled, so even
-    // a first, quick click (or a tap, which has no hover) finds them ready.
-    const warm = window.setTimeout(() => {
-      const m = getMotion();
-      if (mayAnimate(m)) prepareGemTransition({ video: !m.saveData });
-    }, 1500);
+    // a first, quick click (or a tap, which has no hover) finds them ready. Sooner on a touch screen
+    // (owner, 1 Dec: on a phone most taps got the smoke, the video still on its way): a tap there
+    // has no hover to fetch it ahead.
+    const warm = window.setTimeout(
+      () => {
+        const m = getMotion();
+        if (mayAnimate(m)) prepareGemTransition({ video: !m.saveData });
+      },
+      getMotion().finePointer ? 1500 : 300,
+    );
 
     // A pick made while the page hydrates: the router's first history write puts back the address the
     // page loaded with, while the screen stays on the pick (test, 4 Nov: the chapter under a bare
@@ -295,6 +356,7 @@ export default function FocusOnHash({ anchors }: Props) {
 
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("hashchange", onHashChange);
+    window.addEventListener("pagehide", onPageHide);
     document.addEventListener("click", onClick, true);
     document.addEventListener("pointerover", onOver, { passive: true });
     document.addEventListener("pointerout", onOut, { passive: true });
@@ -307,6 +369,7 @@ export default function FocusOnHash({ anchors }: Props) {
       window.clearTimeout(placeTimer);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("hashchange", onHashChange);
+      window.removeEventListener("pagehide", onPageHide);
       document.removeEventListener("click", onClick, true);
       document.removeEventListener("pointerover", onOver);
       document.removeEventListener("pointerout", onOut);

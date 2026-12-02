@@ -3,7 +3,8 @@
 import React, { useEffect, useRef } from "react";
 import { getImageProps } from "next/image";
 import type { ImageVM } from "./toViewModel";
-import { mayAnimate, useMotion } from "./motion";
+import { mayAnimate, mayMoveAmbient, useMotion } from "./motion";
+import { TRANSITION_ATTR } from "./colourTransition";
 import { idOf } from "./FocusOnHash";
 import { STORY } from "./layout1440";
 import { PAPER_CARRY } from "./paperCarry";
@@ -71,11 +72,45 @@ import { onScrollFrame, scrollGoal, smoothScrollTo } from "./SmoothScroll";
  *   29 Oct: Cartier's phone page pins its opener for a screen and floods its drawing in the
  *   same way). On a phone the opener pins through <html data-mc-phone-pin> (PHONE_PIN), not the
  *   header's attribute: the site's phone bar stays as it is (user, 29 Oct: "keep the solid white
- *   bar"), so there is no tone and no links' hide; there is no pointer, so the flood starts in the
+ *   bar"), so there is no tone and no links' hide; there is no mouse, so the flood starts in the
  *   middle. With reduced motion too (motion.ts, as Cartier). Without WebGL there is no trail and no flood; the photo
  *   stays as it is.
- * Decorative and aria-hidden; it never takes the pointer (the document's pointer moves are
- * checked against the frame; a click on the frame glides through the reveal).
+ * - The trail follows a finger too, on phones and iPads, wherever the reveal runs (owner, 1 Dec: "Where
+ *   the finger touches the photo the drawing shows through, and as it moves (also while scrolling) it
+ *   leaves the same watery trail as the mouse, fading the same way. The spread from the middle on
+ *   scroll stays. Laptops unchanged."; until then a mouse only, user, 14 Nov): onTouch.
+ * - On a touch screen the drawing opens from the arrow only (owner, 1 Dec: "On mobile and ipad when this
+ *   page open then remove scroll, as sketch page will open only one when user click on below Click to
+ *   discover and dont remove hover revealing effect just remove scroll effect"). Wherever the reveal runs
+ *   without a mouse or trackpad that can hover (motion.finePointer: phones and iPads either way up; an
+ *   iPad with a trackpad and every laptop are as before): a chapter that opens at its top on the photo
+ *   holds the page still (hold: a one-finger drag does not scroll it, nor does one on the site's header
+ *   bar, a wheel or a scrolling key; pinch zoom still works, and the phone menu, the cookie notice and
+ *   any dialog keep their own touches; Tab or a screen reader moving focus off the screen opens it), the
+ *   finger's trail draws as before, and no scroll floods the drawing in. A tap on the photo no longer
+ *   glides; the arrow ("Click to discover" there, ScrollHint) glides through the reveal as before and
+ *   then lets the page go. From then on the drawing stays for the rest of that visit (owner: keep the
+ *   drawing), back at the top too, with no flood back, no hold and no trail (kept); opening the
+ *   chapter again from the main screen or the menu starts at the photo and the hold once more.
+ *   Arriving anywhere but the top (Back to a place in the chapter, a reload there, a turn there)
+ *   counts as opened. Without WebGL, or once the drawing has failed, there is no hold.
+ * - The hint, on those touch screens only (owner, 2 Dec, on the phone's held photo with "Click to
+ *   discover": "In mobile and ipad resolution add small white hover revealing so that user get that
+ *   there is revealing effect"): while the photo is held and the reader has not yet touched it in this
+ *   visit, a pointer of the page's own (the ghost) feeds the same trail as a laptop's mouse resting or
+ *   moving slowly over the photo, mouse-sized (not a finger's width), so a small soft white pool with the
+ *   drawing in it drifts slowly in a figure of eight over the necklace's top middle (GHOST_*), from
+ *   GHOST_DELAY_MS after the photo shows (once the drawing has loaded and the colour transition has
+ *   cleared). The first touch on the photo hands over to the finger: the ghost stops at once, its pool
+ *   fades as a mouse's does and the finger's trail draws; it does not come back in that visit. It stops
+ *   too when the arrow opens the drawing, on leaving the chapter and while the page is hidden; a new visit
+ *   shows it again. It drifts about 30 s (GHOST_MOVE_S), then rests still in the middle and stops drawing
+ *   (owner, 2 Dec, for the battery). With reduced motion, Save-Data or "Pause motion" the pool stays still
+ *   in the middle from the start.
+ *   It is never a finger (no hold, no scroll) nor a mouse (the flood's start, the header).
+ * Decorative and aria-hidden; it never takes the pointer (the document's pointer moves and touches,
+ * passive, are checked against the frame; a click on the frame glides through the reveal, a tap on
+ * a touch screen does not). Only the hold's own listener, while it holds, cancels a finger's move.
  */
 
 type Props = {
@@ -107,6 +142,15 @@ const TRAIL_FADE_S = 2.2;
 const INK_DRAIN = 0.25;
 /** How much each cell shares with each neighbour per frame. */
 const SPREAD = 0.109;
+/** A finger's stroke is wider than the mouse's (owner, 1 Dec, after trying it on a phone and an
+ *  iPad: "Increase the revealing white stroke on ipad and mobile and it should be smooth"): its
+ *  blobs are FINGER_WIDTH times the radius and its ink per cell is divided by the same, so the
+ *  ribbon is that much wider at the same strength. */
+const FINGER_WIDTH = 1.6;
+/** A finger's trail glides to the finger (an e-fold time in seconds) instead of jumping to it: while
+ *  the page scrolls under a finger, Chrome reports where it is only about every 200 ms (test, 1 Dec:
+ *  217 ms apart), and the trail stepped from one report to the next (owner: "not smooth"). */
+const FINGER_EASE_S = 0.045;
 /** The flood's front's range (see the shader), from none to the whole picture. */
 const FLOOD_FROM = -0.05;
 const FLOOD_TO = 1.45;
@@ -130,6 +174,54 @@ const PHOTO_HEADING = 0.15;
 const TONE_AT = 0.5;
 /** Ink below this shows nothing at all, not even the haze (see the shader's thresholds). */
 const VISIBLE_INK = 0.03;
+/** On a touch screen the arrow's glide through the reveal (onDiscover) counts as done once the page
+ *  has not moved for this long, even short of the pin's end (a glide the browser cut short): the
+ *  drawing is then kept and the page let go. */
+const GLIDE_IDLE_MS = 600;
+/** On a touch screen, this far through the reveal counts as through it (the drawing is whole by then:
+ *  a glide can come to rest a fraction of a pixel short of the pin's end). */
+const OPENED_AT = 0.99;
+/** Touches that start here are never held (hold): any dialog. Anything fixed over the page (the menu
+ *  panel, the cookie notice) is let go too, but not the site's header bar: a swipe started on it
+ *  scrolled the page and opened the drawing (owner, 1 Dec: "I told you only when user click -> click
+ *  to discover only then sketch page open, then why on scroll its opening"). Its menu, once open,
+ *  holds the page itself (data-nav-lock), and then nothing is held here. */
+const NOT_HELD = "[role=dialog]";
+/** Keys that scroll the page, held with it (an iPad with a keyboard). */
+const SCROLL_KEYS = new Set([" ", "PageDown", "PageUp", "ArrowDown", "ArrowUp", "Home", "End"]);
+/** The hint's ghost pointer on a touch screen (owner, 2 Dec: "add small white hover revealing so that
+ *  user get that there is revealing effect"; above). It starts this long after the photo shows (the
+ *  drawing loaded, the colour transition cleared). */
+const GHOST_DELAY_MS = 800;
+/** Its path: a figure of eight lying on its side about GHOST_AT (on the picture, 0..1 across and down),
+ *  GHOST_AMP of the picture's width to each side and of its height up and down, once round in
+ *  GHOST_LOOP_S. GHOST_AT is the middle of the necklace's top edge in Koon-e-Kabouter's upright phone
+ *  picture (its top pendant, under the open neck): there the pool crosses the bare paper, where it shows
+ *  white, and the pendant, where the drawing shows (test, 2 Dec: on the dense centre medallion, at 0.5,
+ *  it showed only grey pencil). Look again when another chapter's picture comes. Slow enough that it
+ *  lays ink as a resting mouse does (REST_INK, REST_CAP: "the white circle", user, 27 Oct), and far
+ *  inside the picture's edges. Its drift grows from still over GHOST_EASE_S, so the pool first forms in
+ *  place, then moves off. */
+const GHOST_AT = { u: 0.5, v: 0.38 };
+const GHOST_AMP = { u: 0.09, v: 0.035 };
+const GHOST_LOOP_S = 7;
+const GHOST_EASE_S = 1.5;
+/** A still ghost (reduced motion, Save-Data, "Pause motion") stops stepping once its pool has formed:
+ *  drawn as it is, with no more frames until something else moves. */
+const GHOST_SETTLE_S = 2;
+/** The moving ghost drifts four times round (about 30 s with its start), its drift easing out over the
+ *  last GHOST_EASE_S into the middle; there it rests as the still ghost does, and stops stepping once
+ *  the rest of its trail has faded (2 x TRAIL_FADE_S), so a phone left on the held photo stops drawing
+ *  (owner, 2 Dec: "Stop after 30 seconds", for the battery). */
+const GHOST_MOVE_S = 4 * GHOST_LOOP_S;
+/** The hint's pool: twice the mouse's (its blobs GHOST_SIZE times the radius) and brighter (GHOST_BRIGHT
+ *  times the ink, held up to the moving stroke's cap, not the resting pool's): owner, 2 Dec, "make it
+ *  twice as big and brighter". */
+const GHOST_SIZE = 2;
+const GHOST_BRIGHT = 1.8;
+/** Touches on these are not touches on the photo, for the hint: the header's links and menu button,
+ *  the arrow, any form control. */
+const CONTROLS = "a, button, input, select, textarea, label, [role=button]";
 const MAX_PIXELS = 2_200_000;
 
 const VERTEX = `
@@ -310,14 +402,45 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const motion = useMotion();
   const phone = motion.phone;
-  // (A touch screen as wide as a laptop's layout gets the laptop's reveal, its pointer trail aside:
-  // the trail follows a mouse only; user, 14 Nov.)
+  // (A touch screen as wide as a laptop's layout gets the laptop's reveal; its trail follows a finger
+  // there, as on a phone: owner, 1 Dec, onTouch. Until then it followed a mouse only; user, 14 Nov.)
   const on = (motion.desktop || phone || motion.wide) && mayAnimate(motion);
   // The drawing: on a phone the chapter's upright one, where it has its phone pair.
   // (The upright drawing only where the upright photo shows: motion.ts PHONE_ART_QUERY.)
   const art = phone && motion.phoneArt && sketchPhone ? sketchPhone : sketch;
   const phoneArt = art !== sketch;
   const motionReady = motion.ready;
+  // A touch screen: no mouse or trackpad that can hover. There the arrow opens the drawing and the page
+  // holds still at the photo until it does (owner, 1 Dec; the hold, below).
+  const touchOpen = !motion.finePointer;
+  // Opened in this visit to the chapter (the arrow, or arriving past the top): the drawing is kept. Here,
+  // not in the effect, so a turn of the screen (the effect starts again) keeps it.
+  const opened = useRef(false);
+  // The reader has touched the photo in this visit: the hint's ghost has handed over to the finger and
+  // does not come back (a turn of the screen keeps this too).
+  const touched = useRef(false);
+  // The hint's ghost stays still in the middle: with reduced motion (owner's brief, 2 Dec: "a still small
+  // pool at the middle instead of moving"), and where nothing moves by itself (Save-Data, "Pause motion":
+  // motion.ts mayMoveAmbient). Read by the running reveal, so a change does not set up its canvas again.
+  const stillHint = motion.reduced || !mayMoveAmbient(motion);
+  const ghostStill = useRef(stillHint);
+  useEffect(() => {
+    ghostStill.current = stillHint;
+  }, [stillHint]);
+  // Any chapter opening, or the page leaving this one, is a new visit: the next opens at the photo again,
+  // also when this chapter's reveal is not running meanwhile (a phone on its side).
+  useEffect(() => {
+    const forget = () => {
+      opened.current = false;
+      touched.current = false;
+    };
+    window.addEventListener("hashchange", forget);
+    window.addEventListener("mc:chapter-open", forget);
+    return () => {
+      window.removeEventListener("hashchange", forget);
+      window.removeEventListener("mc:chapter-open", forget);
+    };
+  }, []);
 
   // The screen turning, on every device and across the modes (so not in the effect below, which starts
   // again with each flip): a turn and back returns the reader to their place. Each layout has its own
@@ -451,8 +574,14 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
     // The pointer in screen pixels; mapped onto the field every frame, so a scroll or the
     // opener's arrival zoom under a resting pointer is followed.
     let client: { x: number; y: number } | null = null;
+    // Whether that is a finger (onTouch), not the mouse: a finger feeds the trail while the drawing
+    // floods in too (step), and the flood still starts in the middle (fromPointer).
+    let finger = false;
     // Where the pointer was on the field last frame.
     let prev: { x: number; y: number } | null = null;
+    // Where a finger's trail is, in screen pixels, gliding to `client` (FINGER_EASE_S); null for the
+    // mouse, whose trail is right at the pointer.
+    let head: { x: number; y: number } | null = null;
     // The reveal, from the scroll: the photo, the drawing flooding in (from `origin`), or open.
     let state: "photo" | "opening" | "open" = "photo";
     let origin = { x: 0.5, y: 0.5 };
@@ -461,6 +590,23 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
     let scrolledAt = 0;
     // The flood front last drawn (a resize redraws it).
     let shownT = FLOOD_TO;
+    // A touch screen (touchOpen): whether the page is held still now (hold), whether the arrow's glide
+    // is running (gliding, until the pin's end or GLIDE_IDLE_MS without a move), and whether the reader
+    // has yet to touch or tap anything since the chapter opened (landing: the page found past the top
+    // meanwhile was put there by Back, a reload or a turn, so the chapter counts as opened).
+    let holding = false;
+    let gliding = false;
+    let glideTimer = 0;
+    let landing = true;
+    // When a finger last touched (a click just after it is that finger's tap, onClick).
+    let touchedAt = -1e9;
+    // The hint's ghost pointer (owner, 2 Dec; GHOST_*): whether it feeds the trail now, how long it has
+    // moved in this visit (its place on the path, so a hidden page picks up where it left off), where it
+    // was on the field last frame, and the wait before it starts.
+    let ghostOn = false;
+    let ghostT = 0;
+    let ghostPrev: { x: number; y: number } | null = null;
+    let ghostTimer = 0;
 
     const setup = (img: HTMLImageElement) => {
       if (disposed) return;
@@ -533,6 +679,7 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
       mask.fill(0);
       bytes.fill(0);
       prev = null;
+      head = null;
       last = 0;
       // One draw now, unseen (cleared at once), so the driver's first-use work on the program and
       // the drawing's texture lands here, not on the first frame of the scroll reveal.
@@ -590,8 +737,8 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
 
     // A soft blob of ink into the field, at mask coordinates. Ink adds up (to INK_CAP); it is
     // shown through 1 - exp(-ink).
-    const stamp = (mx: number, my: number, amount: number, cap = INK_CAP) => {
-      const r = BLOB * PIC_COLS;
+    const stamp = (mx: number, my: number, amount: number, cap = INK_CAP, radius = BLOB) => {
+      const r = radius * PIC_COLS;
       const r2 = 2 * r * r;
       const x0 = Math.max(0, Math.floor(mx - r * 2.4));
       const x1 = Math.min(MASK_W - 1, Math.ceil(mx + r * 2.4));
@@ -631,30 +778,73 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
       ];
     };
 
+    // Ink along a pointer's move since the last frame (mask coordinates), in proportion to the move's
+    // length, or REST_INK while it rests; `wide` widens a finger's ribbon (FINGER_WIDTH).
+    // (boost and restCap: the hint's brighter pool, GHOST_BRIGHT; the mouse and a finger lay as before.)
+    const lay = (
+      to: { x: number; y: number },
+      from: { x: number; y: number } | null,
+      wide: number,
+      f: number,
+      boost = 1,
+      restCap = REST_CAP,
+    ) => {
+      const a = from ?? to;
+      const dist = Math.hypot(to.x - a.x, to.y - a.y);
+      const moved = (INK_PER_CELL / wide) * dist;
+      const resting = moved < f * REST_INK;
+      const amount = (resting ? f * REST_INK : moved) * boost;
+      const n = Math.max(1, Math.ceil(dist / 1.5));
+      for (let k = 1; k <= n; k++) {
+        const t = k / n;
+        stamp(a.x + (to.x - a.x) * t, a.y + (to.y - a.y) * t, amount / n, resting ? restCap : INK_CAP, BLOB * wide);
+      }
+    };
+    // The hint's ghost on the field, ghostT into its path (GHOST_*): a figure of eight lying on its side,
+    // its drift growing from still over GHOST_EASE_S and back to still by GHOST_MOVE_S (the path's own
+    // middle then); still in the middle where nothing may move by itself.
+    const ghostPoint = () => {
+      const g = ghostStill.current || ghostT >= GHOST_MOVE_S ? 0 : Math.min(1, ghostT / GHOST_EASE_S, (GHOST_MOVE_S - ghostT) / GHOST_EASE_S);
+      const grow = g * g * (3 - 2 * g);
+      const a = (2 * Math.PI * ghostT) / GHOST_LOOP_S;
+      const u = GHOST_AT.u + GHOST_AMP.u * grow * Math.sin(a);
+      const v = GHOST_AT.v + GHOST_AMP.v * grow * Math.sin(2 * a);
+      return { x: ((u + MARGIN) / (1 + 2 * MARGIN)) * MASK_W, y: v * MASK_H };
+    };
+
     const step = (dt: number) => {
       // The model is tuned per 60 Hz frame; f scales it to the frame's real length, so the
       // screen's refresh rate does not change the trail.
       const f = dt * 60;
-      const pointer = inside && client ? toMask(client.x, client.y) : null;
+      // A finger's trail glides to the finger (FINGER_EASE_S); the mouse's is right at the pointer.
+      let at = inside ? client : null;
+      if (finger && at) {
+        const k = 1 - Math.exp(-dt / FINGER_EASE_S);
+        head = head ? { x: head.x + (at.x - head.x) * k, y: head.y + (at.y - head.y) * k } : { ...at };
+        at = head;
+      } else head = null;
+      const pointer = at ? toMask(at.x, at.y) : null;
       // Feed, only on the photo: ink right at the pointer, along its move since the
       // last frame, in proportion to the move's length (so a swift swipe shows at once, as a
       // slow stroke does), or REST_INK while it rests. Anywhere over the field (the picture
-      // and the stone beside it).
+      // and the stone beside it). A finger also while the drawing floods in (owner, 1 Dec: "as it moves
+      // (also while scrolling)"): on a phone a few pixels of scroll start the flood (PHOTO_AT), so on the
+      // photo alone a stroke that scrolls the page would leave almost nothing.
       const over = !!pointer && pointer.x >= 0 && pointer.x <= MASK_W && pointer.y >= 0 && pointer.y <= MASK_H;
-      const feeding = over && state === "photo";
+      const feeding = over && (state === "photo" || (finger && state === "opening"));
       if (feeding && pointer) {
-        const from = prev ?? pointer;
-        const dist = Math.hypot(pointer.x - from.x, pointer.y - from.y);
-        const moved = INK_PER_CELL * dist;
-        const resting = moved < f * REST_INK;
-        const amount = resting ? f * REST_INK : moved;
-        const n = Math.max(1, Math.ceil(dist / 1.5));
-        for (let k = 1; k <= n; k++) {
-          const t = k / n;
-          stamp(from.x + (pointer.x - from.x) * t, from.y + (pointer.y - from.y) * t, amount / n, resting ? REST_CAP : INK_CAP);
-        }
+        // (A finger's ribbon is wider: FINGER_WIDTH.)
+        lay(pointer, prev, finger ? FINGER_WIDTH : 1, f);
         prev = { ...pointer };
       } else prev = null;
+      // The hint's ghost, on the photo only: as the mouse, mouse-sized (owner, 2 Dec: "small").
+      const ghosting = ghostOn && state === "photo";
+      if (ghosting) {
+        ghostT += dt;
+        const g = ghostPoint();
+        lay(g, ghostPrev, GHOST_SIZE, f, GHOST_BRIGHT, INK_CAP);
+        ghostPrev = g;
+      } else ghostPrev = null;
       // Spread a little and fade, in steps of at most one 60 Hz frame's spread (stable).
       const subs = Math.max(1, Math.ceil(f));
       const s = (SPREAD * f) / subs;
@@ -680,7 +870,7 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
         if (mask[i] > max) max = mask[i];
         bytes[i] = 255 * (1 - Math.exp(-mask[i]));
       }
-      return { max, feeding };
+      return { max, feeding, ghosting };
     };
 
     // The header: dark over the drawing (once it has loaded and half way through the reveal,
@@ -700,6 +890,51 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
     // its 11 words to opacity 0). On a laptop the same as before.
     const readerAt = () =>
       (phone ? bandAfter(wrap)?.getBoundingClientRect().bottom : undefined) ?? (wrap ? wrap.getBoundingClientRect().bottom : 0);
+    const isShown = () => !!chapterId && idOf(window.location.hash) === chapterId;
+    const canOpenNow = () => !disposed && !broken && !lost && (ready || fails < 3);
+    // A touch screen whose drawing can open, on this chapter while it is shown: where the hold applies.
+    const holdHere = () => touchOpen && isShown() && canOpenNow();
+    // The drawing kept (a touch screen, opened in this visit, the arrow's glide over): shown whole wherever
+    // the page is, the header and the name as at the end of the reveal.
+    const kept = () => touchOpen && opened.current && !gliding;
+    // The hint (owner, 2 Dec; above): a touch screen whose drawing has loaded and can open, this chapter
+    // shown and held at its photo (not opened, no glide), its photo not yet touched in this visit, the
+    // page on view and the colour transition cleared off it.
+    const ghostWanted = () =>
+      touchOpen &&
+      !touched.current &&
+      ready &&
+      state === "photo" &&
+      !opened.current &&
+      !gliding &&
+      isShown() &&
+      canOpenNow() &&
+      document.visibilityState === "visible" &&
+      !document.documentElement.hasAttribute(TRANSITION_ATTR);
+    // Starts or stops the ghost as that changes: GHOST_DELAY_MS after it holds (at once once it has moved
+    // in this visit, back on a hidden page); stopped, its pool is left to fade as a mouse's does.
+    const ghostCheck = () => {
+      if (!ghostWanted()) {
+        window.clearTimeout(ghostTimer);
+        ghostTimer = 0;
+        if (ghostOn) {
+          ghostOn = false;
+          ghostPrev = null;
+          run();
+        }
+        return;
+      }
+      if (ghostOn || ghostTimer) return;
+      const start = () => {
+        ghostTimer = 0;
+        if (!ghostWanted()) return;
+        ghostOn = true;
+        ghostPrev = null;
+        run();
+      };
+      if (ghostT > 0) start();
+      else ghostTimer = window.setTimeout(start, GHOST_DELAY_MS);
+    };
     let lastOpen = -1;
     const header = (p = lastP) => {
       // (Written only when they change: the scroll calls this every frame.)
@@ -708,12 +943,15 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
       const pinnedBefore = html.hasAttribute(pinAttr);
       const edge = readerAt();
       const shown = !!chapterId && idOf(window.location.hash) === chapterId;
-      const canOpen = !disposed && !broken && !lost && (ready || fails < 3);
+      const canOpen = canOpenNow();
+      // How far through the reveal the header and the name are: all the way with the drawing kept.
+      const keep = kept();
+      const q = keep ? 1 : p;
       // The header's tone: dark over the drawing from half way through its reveal (Cartier: half way
       // down its pin), on a phone too (user, 1 Nov: on a phone "on a little scroll, without even
       // changing the image, the Sunita Shekhawat title colour changes": the bar's own scroll rule
       // turned it dark over the photo; header.tsx now keeps to the picture while the bar is over it).
-      if (!disposed && ready && p >= TONE_AT) {
+      if (!disposed && ready && q >= TONE_AT) {
         if (html.dataset.headerTone !== "dark") html.dataset.headerTone = "dark";
         toneOwner = self;
       } else if (toneOwner === self) {
@@ -749,8 +987,9 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
           overOwner = over ? chapterId : null;
         }
         // ...and the chapter's name in the drawing, until the band's own takes over.
+        // (In full with the drawing kept, wherever the pin is.)
         const named = canOpen && shown && ready && p < 1 && html.hasAttribute(PHONE_PIN);
-        const open = named ? Math.min(1, Math.max(0, (p - NAME_IN[0]) / (NAME_IN[1] - NAME_IN[0]))) : 0;
+        const open = named ? Math.min(1, Math.max(0, (q - NAME_IN[0]) / (NAME_IN[1] - NAME_IN[0]))) : 0;
         if (open !== lastOpen) {
           frame.style.setProperty("--mc-open", open.toFixed(3));
           lastOpen = open;
@@ -758,7 +997,7 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
         if (section && named !== section.hasAttribute(NAMED)) section.toggleAttribute(NAMED, named);
       } else {
         if (canOpen && shown) {
-          const links = p >= TONE_AT ? "hidden" : "off";
+          const links = q >= TONE_AT ? "hidden" : "off";
           if (html.dataset.headerLinks !== links) html.dataset.headerLinks = links;
           linksOwner = chapterId;
         } else if (linksOwner === chapterId || (linksOwner === null && shown)) {
@@ -774,6 +1013,9 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
         if (Math.abs(shift) > 1) window.scrollTo({ top: Math.max(0, window.scrollY + shift), behavior: "instant" });
         requestAnimationFrame(scrub);
       }
+      // The drawing can no longer open (it failed, the context was lost) or the chapter has gone: the
+      // page is let go. (Only scrub holds it, where it knows the place.)
+      if (holding && !holdHere()) hold(false);
     };
     const draw = (floodT: number) => {
       if (!gl || !ready) return;
@@ -810,16 +1052,20 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
       last = now;
       time += dt;
-      const { max, feeding } = step(dt);
+      const { max, feeding, ghosting } = step(dt);
       draw(state === "photo" ? FLOOD_TO : floodT);
-      // Keep going while the trail moves, is fed or can still be seen, or the flood's edge still
-      // ripples after a scroll; else rest (on the photo, cleared: below VISIBLE_INK not even the
-      // haze shows; with the drawing in, as last drawn).
+      // Keep going while the trail moves, is fed (the hint's ghost too) or can still be seen, or the
+      // flood's edge still ripples after a scroll; else rest (on the photo, cleared: below VISIBLE_INK
+      // not even the haze shows; with the drawing in, as last drawn). A still ghost's pool, once formed,
+      // rests as drawn (GHOST_SETTLE_S), unless something else moves; so does a moving one once it has
+      // come to rest (GHOST_MOVE_S) and the rest of its trail has faded.
       const rippling = state === "opening" && now - scrolledAt < RIPPLE_MS;
-      if (max >= VISIBLE_INK || feeding || rippling) raf = requestAnimationFrame(frameLoop);
+      const restAt = ghostStill.current ? GHOST_SETTLE_S : GHOST_MOVE_S + 2 * TRAIL_FADE_S;
+      const settled = ghosting && ghostT >= restAt && !feeding && !rippling;
+      if (!settled && (max >= VISIBLE_INK || feeding || ghosting || rippling)) raf = requestAnimationFrame(frameLoop);
       else {
         last = 0;
-        if (state === "photo") {
+        if (state === "photo" && !settled) {
           mask.fill(0);
           bytes.fill(0);
           clear();
@@ -845,23 +1091,53 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
       if (dist <= 1) return { p: 0, dist: 0 };
       return { p: Math.min(1, Math.max(0, -wrap.getBoundingClientRect().top / dist)), dist };
     };
-    const fromPointer = () => (inside && client ? toPicture(client.x, client.y) : { u: 0.5, v: 0.5 });
+    // (From the middle under a finger, as before a finger was followed: owner, 1 Dec, "the spread from
+    // the middle on scroll stays".)
+    const fromPointer = () => (inside && client && !finger ? toPicture(client.x, client.y) : { u: 0.5, v: 0.5 });
     const scrub = () => {
       if (disposed) return;
       const { p } = pinned();
-      const back = p <= PHOTO_AT || (p < PHOTO_HEADING && scrollGoal() <= 4);
-      const next = back ? "photo" : p >= 1 ? "open" : "opening";
+      // A touch screen (owner, 1 Dec, above): found past the top before the reader touched anything (an
+      // arrival there), through the whole reveal by the arrow's glide, or focus sent off the screen
+      // (onHoldFocus), the chapter counts as opened and its drawing is kept. The
+      // arrow's glide ends at the pin's end. At the top on the photo, until then, the page is held, and
+      // through the glide too, so a finger cannot cut it short.
+      // Only the arrow opens it (owner, 1 Dec: "I told you only when user click -> click to discover
+      // only then sketch page open"): until then the page is held at the top whatever moved it (a
+      // finger, the header bar, a wheel or trackpad, a key: put back at once), and no scroll floods the
+      // drawing in; the photo stays.
+      let shut = false;
+      if (holdHere()) {
+        if (landing && p > PHOTO_AT) opened.current = true;
+        if (gliding) {
+          if (p >= OPENED_AT) {
+            gliding = false;
+            window.clearTimeout(glideTimer);
+          } else glideIdle();
+        }
+        shut = !opened.current && !gliding;
+        hold(gliding || shut);
+        if (shut && window.scrollY > 0.5 && !document.documentElement.hasAttribute("data-nav-lock")) {
+          window.scrollTo({ top: 0, behavior: "instant" });
+        }
+      } else hold(false);
+      const keep = kept();
+      const back = !keep && (shut || p <= PHOTO_AT || (p < PHOTO_HEADING && scrollGoal() <= 4));
+      const next = keep ? "open" : back ? "photo" : p >= 1 ? "open" : "opening";
       if (next !== "photo" && !ready) load();
       const was = state;
-      // The flood starts from the pointer; the trail is no longer fed and fades out under it.
+      // The flood starts from the pointer; the trail is no longer fed and fades out under it (a mouse;
+      // under a finger it starts in the middle and the finger's trail is still fed).
       if (was === "photo" && next !== "photo") {
         const at = fromPointer();
         origin = { x: at.u, y: Math.min(1, Math.max(0, at.v)) };
       }
       state = next;
-      floodT = FLOOD_FROM + (FLOOD_TO - FLOOD_FROM) * easeInOutCubic(p);
+      floodT = keep ? FLOOD_TO : FLOOD_FROM + (FLOOD_TO - FLOOD_FROM) * easeInOutCubic(p);
       lastP = p;
       header(p);
+      // The hint follows: on at the held photo, off as the drawing opens or the chapter goes.
+      ghostCheck();
       if (!ready) return;
       if (state === "photo") {
         if (was !== "photo") {
@@ -875,13 +1151,14 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
               inside = true;
               client = { x, y };
               prev = null;
+              head = null;
             }
           }
           // The trail's pool at the pointer at once, where the flood ran back to, so the circle is
           // there without building up from nothing.
           if (inside && client) {
             const m = toMask(client.x, client.y);
-            stamp(m.x, m.y, REST_CAP, REST_CAP);
+            stamp(m.x, m.y, REST_CAP, REST_CAP, finger ? BLOB * FINGER_WIDTH : BLOB);
           }
           draw(FLOOD_TO);
         }
@@ -899,15 +1176,28 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
       const { p, dist } = pinned();
       if (!wrap || dist <= 0 || p >= 1) return false;
       const y = wrap.getBoundingClientRect().top + window.scrollY + dist;
-      if (!smoothScrollTo(y, 0.5 + 2 * (1 - p))) window.scrollTo({ top: y, behavior: "smooth" });
+      // Slower on a touch screen (owner, 1 Dec: "When user click -> click to discover then the transition
+      // effect make it slow"): 4 s from the photo, against a laptop's 2.5 s.
+      const seconds = touchOpen ? 0.8 + 3.2 * (1 - p) : 0.5 + 2 * (1 - p);
+      if (!smoothScrollTo(y, seconds)) window.scrollTo({ top: y, behavior: "smooth" });
       return true;
     };
     // Leaving the chapter, or picking it again: the photo, at once, with no trail and the header
-    // white (the page is put at its top by the hash jump).
+    // white (the page is put at its top by the hash jump). (On a touch screen the page is let go
+    // meanwhile; where it lands, scrub holds it again or keeps the drawing.)
     const reset = () => {
+      gliding = false;
+      window.clearTimeout(glideTimer);
+      hold(false);
+      // (The hint too: scrub starts it again where it applies.)
+      ghostOn = false;
+      ghostPrev = null;
+      window.clearTimeout(ghostTimer);
+      ghostTimer = 0;
       inside = false;
       client = null;
       prev = null;
+      head = null;
       mask.fill(0);
       bytes.fill(0);
       cancelAnimationFrame(raf);
@@ -919,6 +1209,103 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
       header();
       // Where the page lands (the hash jump, or Back to a scrolled place), the reveal follows.
       requestAnimationFrame(scrub);
+    };
+    // A new visit to the chapter (opened from the main screen or the menu, Back or Forward to it), or the
+    // page leaving it: not opened, and the place it lands on decides (scrub: at the top the photo and,
+    // on a touch screen, the hold; anywhere else opened). A lost context (onLost) is not a new visit.
+    const newVisit = () => {
+      opened.current = false;
+      landing = true;
+      // The hint shows again, from the start of its path.
+      touched.current = false;
+      ghostT = 0;
+      reset();
+    };
+    // The arrow's glide is over once the page has rested a while, wherever it is (scrub ends it at the
+    // pin's end): the drawing is kept from there and the page let go.
+    const glideIdle = () => {
+      window.clearTimeout(glideTimer);
+      glideTimer = window.setTimeout(() => {
+        if (!gliding) return;
+        gliding = false;
+        scrub();
+      }, GLIDE_IDLE_MS);
+    };
+    // The hold (owner, 1 Dec, above): while it holds, a finger's move is cancelled, so the page does not
+    // scroll, and the trail still follows the finger (onTouch: with nothing scrolling, its touch events
+    // come at their full rate). Listened to only while it holds: a listener that may cancel makes the
+    // browser wait on the page before each scroll. Not a touch that starts on a dialog (NOT_HELD) or
+    // anything fixed over the page other than the site's header bar (which is held: a swipe on it would
+    // scroll the page), nor any while the header's menu holds its own lock (data-nav-lock, header.tsx):
+    // those keep their own taps and scrolling.
+    let looked: { target: EventTarget | null; free: boolean } = { target: null, free: false };
+    const freeTouch = (target: EventTarget | null) => {
+      if (document.documentElement.hasAttribute("data-nav-lock")) return true;
+      if (target === looked.target) return looked.free;
+      let free = target instanceof Element && !!target.closest(NOT_HELD);
+      const bar = target instanceof Element && !!target.closest("header");
+      for (let el = target instanceof Element ? target : null; !free && !bar && el && el !== document.body; el = el.parentElement) {
+        if (getComputedStyle(el).position === "fixed") free = true;
+      }
+      looked = { target, free };
+      return free;
+    };
+    // A touch on the photo, for the hint: over the frame (the see-through header bar over it included, as
+    // the finger's trail draws there too), not on a control (CONTROLS) nor on a dialog or a panel fixed
+    // over the page (freeTouch: the cookie notice, the open menu), so a tap on "Reject All" or the menu
+    // button leaves the hint running.
+    const onPhoto = (x: number, y: number, target: EventTarget | null) => {
+      const r = frame.getBoundingClientRect();
+      if (!(r.width > 0 && x >= r.left && x < r.right && y >= r.top && y < r.bottom)) return false;
+      if (target instanceof Element && target.closest(CONTROLS)) return false;
+      return !freeTouch(target);
+    };
+    const onHoldMove = (e: TouchEvent) => {
+      // One finger only: two are a pinch, which zooms as ever, and once the view is zoomed in one finger
+      // pans it. (Not cancellable once the browser has begun a scroll: left alone.)
+      if (!e.cancelable || e.touches.length !== 1 || (window.visualViewport?.scale ?? 1) > 1.01) return;
+      if (freeTouch(e.target)) return;
+      e.preventDefault();
+    };
+    // A wheel or trackpad (a touch screen with a mouse, or a phone-size window on a computer) and the
+    // scrolling keys are held too, outside the menu and dialogs.
+    const onHoldWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || freeTouch(e.target)) return;
+      if (e.cancelable) e.preventDefault();
+    };
+    const onHoldKey = (e: KeyboardEvent) => {
+      if (!SCROLL_KEYS.has(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
+      const t = e.target;
+      if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(t.tagName))) return;
+      if (freeTouch(t)) return;
+      e.preventDefault();
+    };
+    // Focus sent off the screen while held (Tab past the arrow, a screen reader's next link): the reader
+    // goes on down the page, so the chapter counts as opened and the browser's scroll to it stays (final
+    // test, 2 Dec: 14 Tabs left the page at the top and the focused link was never shown). Focus on what
+    // is in view (the header, the arrow) changes nothing. Not during the arrow's glide.
+    const onHoldFocus = (e: FocusEvent) => {
+      const t = e.target;
+      if (!(t instanceof Element) || gliding || opened.current) return;
+      const r = t.getBoundingClientRect();
+      if (r.bottom > 0 && r.top < window.innerHeight) return;
+      opened.current = true;
+      requestAnimationFrame(scrub);
+    };
+    const hold = (on: boolean) => {
+      if (on === holding) return;
+      holding = on;
+      if (on) {
+        document.addEventListener("touchmove", onHoldMove, { passive: false });
+        document.addEventListener("wheel", onHoldWheel, { passive: false });
+        document.addEventListener("keydown", onHoldKey);
+        document.addEventListener("focusin", onHoldFocus);
+      } else {
+        document.removeEventListener("touchmove", onHoldMove);
+        document.removeEventListener("wheel", onHoldWheel);
+        document.removeEventListener("keydown", onHoldKey);
+        document.removeEventListener("focusin", onHoldFocus);
+      }
     };
 
     // The pointer is followed on the whole document and checked against the frame's rect, so
@@ -945,23 +1332,116 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
     const onLeave = () => {
       inside = false;
       client = null;
+      head = null;
     };
     // The pointer out of the window: no place to lay the trail when the photo comes back
     // (review, 28 Oct: a circle stayed where it had left).
-    const onOut = () => {
+    const onOut = (e: PointerEvent) => {
+      // (Not a finger's pointer, which leaves as the page starts to scroll under it: the finger's own
+      // touch events say when it lifts, onTouch.)
+      if (finger && e.pointerType !== "mouse") return;
       onLeave();
       lastPointer = null;
     };
+    // A finger (owner, 1 Dec, above): one finger feeds the same trail as the mouse (fingerTo, as
+    // onMove), and lifting it is the mouse leaving, so the trail fades the same way and nothing stays.
+    // Two fingers (a pinch) lay nothing until all are up. From touch events, passive and never
+    // cancelled here (the hold cancels a move with its own listener, onHoldMove), so wherever the page
+    // is not held it scrolls and zooms as ever: a finger's pointer events stop once the page scrolls
+    // under it (pointercancel), its touch events go on. (The mouse is followed as before.)
+    let pinch = false;
+    // The finger's last reported place, and the page's scroll then.
+    let touchAt: { x: number; y: number; sx: number; sy: number } | null = null;
+    const fingerTo = (x: number, y: number) => {
+      finger = true;
+      lastPointer = { x, y };
+      const r = frame.getBoundingClientRect();
+      const over = r.width > 0 && x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+      if (!over) {
+        if (inside) onLeave();
+        return;
+      }
+      if (!inside) {
+        inside = true;
+        prev = null;
+        head = null;
+      }
+      load();
+      client = { x, y };
+      if (state !== "open") run();
+    };
+    const fingerUp = () => {
+      touchAt = null;
+      if (!finger) return;
+      finger = false;
+      onLeave();
+      lastPointer = null;
+    };
+    const onTouch = (e: TouchEvent) => {
+      touchedAt = performance.now();
+      // The reader has touched the page: from now on a move past the top is theirs, not an arrival.
+      if (e.type === "touchstart") landing = false;
+      // The first touch on the photo hands the hint over to the finger, for the rest of the visit.
+      if (e.type === "touchstart" && !touched.current) {
+        for (const t of Array.from(e.changedTouches)) {
+          if (!onPhoto(t.clientX, t.clientY, e.target)) continue;
+          touched.current = true;
+          ghostCheck();
+          break;
+        }
+      }
+      const n = e.touches.length;
+      if (n > 1) pinch = true;
+      else if (n === 0) pinch = false;
+      const t = e.touches[0];
+      if (n !== 1 || pinch || !t) {
+        fingerUp();
+        return;
+      }
+      touchAt = { x: t.clientX, y: t.clientY, sx: window.scrollX, sy: window.scrollY };
+      fingerTo(t.clientX, t.clientY);
+    };
+    // While the page scrolls under the finger, Chrome sends its touch events only about every 200 ms
+    // (test, 1 Dec: 217 ms apart), so in between it is followed by the scroll: a finger holds its place
+    // on the page as it pans it, so on the screen it has moved by what the page scrolled.
+    const onFingerScroll = () => {
+      if (touchAt) fingerTo(touchAt.x - (window.scrollX - touchAt.sx), touchAt.y - (window.scrollY - touchAt.sy));
+    };
+    // Whether a click came from a mouse: by its pointer's type where the browser gives one, else when no
+    // finger touched just before it.
+    const byMouse = (e: MouseEvent) => {
+      const type = (e as Partial<PointerEvent>).pointerType;
+      return type ? type === "mouse" : performance.now() - touchedAt > 1000;
+    };
+    // The arrow, when a point is on it or on its words (ScrollHint; the words take no pointer, so a tap on
+    // them reaches the frame), with a little room around each, while they show.
+    const arrowAt = (x: number, y: number) => {
+      const hint = frame.querySelector<HTMLElement>("[data-mc-hint]");
+      const button = hint?.querySelector<HTMLElement>("button");
+      if (!hint || !button || hint.dataset.away === "true") return null;
+      for (const el of [hint.querySelector("p"), button]) {
+        const r = el?.getBoundingClientRect();
+        if (r && r.width > 0 && x >= r.left - 12 && x <= r.right + 12 && y >= r.top - 12 && y <= r.bottom + 12) return button;
+      }
+      return null;
+    };
     // A click on the opener glides through the reveal (the "Scroll to discover" arrow has its
-    // own say, onDiscover).
+    // own say, onDiscover). On a touch screen whose drawing can open, a finger's tap does not: only the
+    // arrow opens it there (owner, 1 Dec: "when user click on below Click to discover"), its words
+    // included; a mouse's click still glides.
     const onClick = (e: MouseEvent) => {
       if (e.button !== 0) return;
       if (e.target instanceof Element && e.target.closest("[data-mc-hint]")) return;
+      landing = false;
+      if (holdHere() && !byMouse(e)) {
+        arrowAt(e.clientX, e.clientY)?.click();
+        return;
+      }
       load();
       glideIn();
     };
     const onChapterOpen = (e: Event) => {
-      if (chapterId && (e as CustomEvent<string>).detail === chapterId) reset();
+      if (chapterId && (e as CustomEvent<string>).detail === chapterId) newVisit();
     };
     // Back or Forward to this chapter: the browser puts the reader back straight after popstate and
     // only then sends hashchange (review, 2 Nov, traced: at hashchange y was already the 3000 left
@@ -971,9 +1451,25 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
     const onPop = () => {
       if (chapterId && idOf(window.location.hash) === chapterId) header();
     };
-    // The opener's "Scroll to discover" arrow (ScrollHint) glides through the reveal, as a click.
+    // The opener's "Scroll to discover" arrow (ScrollHint) glides through the reveal, as a click. On a
+    // touch screen at the photo it is what opens the drawing ("Click to discover"; owner, 1 Dec): the
+    // chapter counts as opened, the page stays held through the glide (scrub), then is let go with the
+    // drawing kept. With the drawing kept it glides to the pin's end, where the story starts.
     const onDiscover = (e: Event) => {
       if ((e as CustomEvent<string>).detail !== chapterId) return;
+      landing = false;
+      if (holdHere() && !opened.current) {
+        load();
+        if (!glideIn()) return;
+        e.preventDefault();
+        opened.current = true;
+        gliding = true;
+        hold(true);
+        glideIdle();
+        // (The hint stops: the drawing opens.)
+        ghostCheck();
+        return;
+      }
       if (glideIn()) e.preventDefault();
     };
     // A lost graphics context: the photo again; set up afresh if the browser restores it (setup shows
@@ -1000,11 +1496,16 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
     });
     ro.observe(canvas);
     document.addEventListener("pointermove", onMove, { passive: true });
+    for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"] as const) {
+      document.addEventListener(type, onTouch, { passive: true });
+    }
+    // (Before the reveal's own scroll, so it finds the finger where it now is.)
+    window.addEventListener("scroll", onFingerScroll, { passive: true });
     document.documentElement.addEventListener("pointerleave", onOut);
     frame.addEventListener("click", onClick);
     canvas.addEventListener("webglcontextlost", onLost);
     canvas.addEventListener("webglcontextrestored", onRestored);
-    window.addEventListener("hashchange", reset);
+    window.addEventListener("hashchange", newVisit);
     window.addEventListener("popstate", onPop);
     window.addEventListener("mc:chapter-open", onChapterOpen);
     window.addEventListener("mc:discover", onDiscover);
@@ -1017,20 +1518,34 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
     window.addEventListener("mc:paper-carry", onCarry);
     // Each glided step (SmoothScroll), in its own frame.
     const unfollow = onScrollFrame(scrub);
+    // The hint (touch screens only): it waits for the colour transition to clear off the page and stops
+    // while the page is hidden.
+    const transitionWatch = touchOpen ? new MutationObserver(ghostCheck) : null;
+    transitionWatch?.observe(document.documentElement, { attributes: true, attributeFilter: [TRANSITION_ATTR] });
+    document.addEventListener("visibilitychange", ghostCheck);
     load();
     scrub();
     return () => {
       unfollow();
       disposed = true;
+      hold(false);
+      window.clearTimeout(glideTimer);
+      window.clearTimeout(ghostTimer);
+      transitionWatch?.disconnect();
+      document.removeEventListener("visibilitychange", ghostCheck);
       if (loadingImg) loadingImg.onload = loadingImg.onerror = null;
       cancelAnimationFrame(raf);
       ro.disconnect();
       document.removeEventListener("pointermove", onMove);
+      for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"] as const) {
+        document.removeEventListener(type, onTouch);
+      }
+      window.removeEventListener("scroll", onFingerScroll);
       document.documentElement.removeEventListener("pointerleave", onOut);
       frame.removeEventListener("click", onClick);
       canvas.removeEventListener("webglcontextlost", onLost);
       canvas.removeEventListener("webglcontextrestored", onRestored);
-      window.removeEventListener("hashchange", reset);
+      window.removeEventListener("hashchange", newVisit);
       window.removeEventListener("popstate", onPop);
       window.removeEventListener("mc:chapter-open", onChapterOpen);
       window.removeEventListener("mc:discover", onDiscover);
@@ -1040,7 +1555,7 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
       header();
       gl?.getExtension("WEBGL_lose_context")?.loseContext();
     };
-  }, [on, phone, phoneArt, motionReady, art.url, art.width, art.height]);
+  }, [on, phone, phoneArt, motionReady, touchOpen, art.url, art.width, art.height]);
 
   if (!on) return null;
   // On a pinned phone frame the canvas is the screen: across, the screen's part of a picture wider

@@ -11,6 +11,7 @@ import FocusOnHash from "@/components/meenakari/FocusOnHash";
 import TabletHeader from "@/components/meenakari/TabletHeader";
 import GemTransitionOverlay from "@/components/meenakari/GemTransitionOverlay";
 import HeroParallax from "@/components/meenakari/HeroParallax";
+import PlaquePress from "@/components/meenakari/PlaquePress";
 import { vars } from "@/components/meenakari/layout1440";
 
 /*
@@ -39,7 +40,8 @@ import { vars } from "@/components/meenakari/layout1440";
  *
  * Effects (23 Oct, the user brought the Cartier-style effects into this build; values in
  * meenakari/effects.ts, all waiting on the designer, D9): the plaques' hover is CSS
- * (PlaqueLink); the prefetch and the gemstone transition (GemTransitionOverlay,
+ * (PlaqueLink), and a finger's press on a touch screen shows the same look (PlaquePress; owner,
+ * 1 Dec); the prefetch and the gemstone transition (GemTransitionOverlay,
  * colourTransition) ride on FocusOnHash's click handling; the
  * pointer parallax is HeroParallax; the chapters' motion is ChapterMotion; the motes are
  * client-only canvas islands behind the block's `motes` box. Everything is an extra on top
@@ -82,6 +84,7 @@ export default function MeenakariColoursBlock({ block }: { block: MeenakariColou
       <TabletHeader anchors={vm.chapters.filter((c) => c.finished).map((c) => c.anchor)} allAnchors={vm.chapters.map((c) => c.anchor)} />
       <GemTransitionOverlay />
       <HeroParallax />
+      <PlaquePress />
     </div>
   );
 }

@@ -126,6 +126,7 @@ function Statement({ label, text, driftCap }: { label?: string; text: string; dr
       <p
         data-mc-reveal="line"
         data-mc-scrub="words fade"
+        data-mc-range="statement"
         data-mc-phone-fade={label ? "prev" : ""}
         className={`relative ${STATEMENT} ${label ? LABEL_GAP : ""}`}
       >

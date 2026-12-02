@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
+import { DESKTOP_QUERY } from "./motion";
+import { PRESS_EVENT, type PressDetail } from "./PlaquePress";
 
 /*
  * The hover bloom behind one plaque: a pool of the colour that spreads on the ground
@@ -19,6 +21,16 @@ import React, { useEffect, useRef } from "react";
  * Colour and strength come from the chapter's glowHex (#RRGGBB or #RRGGBBAA).
  * Reduced motion: as for everyone (motion.ts).
  * Only the visible pool costs anything: nothing is drawn while the plaque is at rest.
+ * Who starts it: a mouse or a trackpad hovering, and keyboard focus, on a laptop or desktop only
+ * (DESKTOP_QUERY, as before); and a finger's press on a touch screen, phone layout included
+ * (PlaquePress's PRESS_EVENT; owner, 1 Dec). The canvas is 3.2 x its plaque in every layout, so the
+ * pool keeps its size to the plaque in the phone column too. Off laptops the pool's box is shown only
+ * while a press's pool is drawn (POOL_ATTR, PlaqueLink BLOOM). A press grows it in PRESS_GROW_S: the
+ * live plaque's colour starts 500 ms after the finger lands, and a finger held there shows the look
+ * at 250 ms (PlaquePress PRESS_DELAY_MS), so the pool has 0.25 s at the least; at the hover's 0.9 s
+ * it would still lie hidden under the plaque then (smoke test, 1 Dec), and at 0.4 s it was under
+ * half grown (review, 1 Dec). It recedes in
+ * PRESS_SHRINK_S, with the plaque's own 800 ms settle, instead of the hover's 2 s.
  * Painted under every plaque's art (the art is z-[1]), so it never lies over enamel.
  */
 
@@ -35,7 +47,15 @@ const N = 160;
 // about 0.9 s in, 2 s out.
 const GROW_S = 0.9;
 const SHRINK_S = 2.0;
+/** A finger's press: grown before the live plaque's colour starts (FocusOnHash FILM_AFTER_PRESS_MS
+ *  less PlaquePress PRESS_DELAY_MS). */
+const PRESS_GROW_S = 0.25;
+/** After a finger's press: PlaquePress's PRESS_SETTLE_MS, so a tapped plaque is flat about 1.5 s after the tap. */
+const PRESS_SHRINK_S = 0.8;
 const HEX = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i;
+/** On the pool's box (the canvas's parent, PlaqueLink BLOOM) from a press until its pool has gone: it
+ *  shows the box where it is otherwise display:none (phones, iPads). */
+const POOL_ATTR = "data-mc-pool";
 // The pool's overall strength on top of glowHex's own alpha. Lowered on 23 Oct (the user:
 // "reduce the opacity of the red shadow in the background"), then raised a little the same
 // day ("increase the intensity of the background colours on hover a little, not much"),
@@ -124,9 +144,10 @@ export default function PlaqueBloom({ colour, seed }: Props) {
   useEffect(() => {
     const canvas = ref.current;
     const host = canvas?.closest<HTMLElement>("[data-plaque-hover]");
+    const box = canvas?.parentElement;
     const ctx = canvas?.getContext("2d");
     const m = HEX.exec(colour);
-    if (!canvas || !host || !ctx || !m) return;
+    if (!canvas || !host || !box || !ctx || !m) return;
 
     const [r, g, b] = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16));
     const strength = (m[2] ? parseInt(m[2], 16) / 255 : 0.9) * POOL_OPACITY;
@@ -142,6 +163,11 @@ export default function PlaqueBloom({ colour, seed }: Props) {
     let p = 0; // linear progress 0..1
     let target = 0;
     let hovered = false;
+    let growS = GROW_S;
+    let shrinkS = SHRINK_S;
+    // The box is also shown on touch screens now (for a press, POOL_ATTR): a mouse, a trackpad and the
+    // keyboard start the pool only where they did before, on a laptop or desktop.
+    const desktop = window.matchMedia(DESKTOP_QUERY);
     let raf = 0;
     let last = 0;
     let time = 0;
@@ -180,7 +206,7 @@ export default function PlaqueBloom({ colour, seed }: Props) {
       const dt = last ? Math.min((now - last) / 1000, 0.05) : 1 / 60;
       last = now;
       time += dt;
-      const rate = target === 1 ? 1 / GROW_S : 1 / SHRINK_S;
+      const rate = target === 1 ? 1 / growS : 1 / shrinkS;
       p = target === 1 ? Math.min(1, p + dt * rate) : Math.max(0, p - dt * rate);
       const k = 1 - Math.exp(-dt / 0.35);
       lean.x += (lean.tx - lean.x) * k;
@@ -188,19 +214,26 @@ export default function PlaqueBloom({ colour, seed }: Props) {
       draw();
       // Keep going while it grows, recedes or ripples; stop once it is gone.
       if (p !== target || (hovered && !document.hidden)) raf = requestAnimationFrame(frame);
-      else last = 0;
+      else {
+        last = 0;
+        // Gone (and cleared by draw): a press's box is hidden again.
+        if (p === 0) box.removeAttribute(POOL_ATTR);
+      }
     };
     const run = () => {
       if (!raf) raf = requestAnimationFrame(frame);
     };
 
-    const enter = () => {
-      // Hidden (phones and iPads: the bloom box is display:none off laptops and desktops), so
-      // there is nothing to draw.
-      if (canvas.getClientRects().length === 0) return;
+    const enter = (): boolean => {
+      // Not shown (its section is hidden, or the box is display:none: a laptop window under
+      // 1024 px), so there is nothing to draw.
+      if (canvas.getClientRects().length === 0) return false;
       hovered = true;
       target = 1;
+      growS = GROW_S;
+      shrinkS = SHRINK_S;
       run();
+      return true;
     };
     const leave = () => {
       hovered = false;
@@ -215,7 +248,7 @@ export default function PlaqueBloom({ colour, seed }: Props) {
       lean.ty = ((e.clientY - box.top) / box.height - 0.5) * 7;
     };
     const onPointerEnter = (e: PointerEvent) => {
-      if (e.pointerType === "mouse") enter();
+      if (e.pointerType === "mouse" && desktop.matches) enter();
     };
     const onPointerLeave = (e: PointerEvent) => {
       if (e.pointerType === "mouse") leave();
@@ -223,7 +256,30 @@ export default function PlaqueBloom({ colour, seed }: Props) {
     // Keyboard focus only: FocusOnHash also moves focus to the plaque when a visitor returns to
     // the main screen, and that must not start the pool with the pointer elsewhere.
     const onFocusIn = () => {
-      if (host.matches(":focus-visible")) enter();
+      if (desktop.matches && host.matches(":focus-visible")) enter();
+    };
+    // A finger's press (PlaquePress): the pool leans toward where the finger landed, as toward the mouse.
+    const onPress = (e: Event) => {
+      const d = (e as CustomEvent<PressDetail>).detail;
+      if (e.target !== host || !d) return;
+      if (d.on) {
+        // The box shows from here (set before enter() measures it) until the pool has gone (frame).
+        box.setAttribute(POOL_ATTR, "");
+        if (!enter()) {
+          // Its section is hidden: nothing to draw, and nothing running will hide the box again.
+          if (!raf) box.removeAttribute(POOL_ATTR);
+          return;
+        }
+        growS = PRESS_GROW_S;
+        const rect = host.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          lean.tx = ((d.x - rect.left) / rect.width - 0.5) * 7;
+          lean.ty = ((d.y - rect.top) / rect.height - 0.5) * 7;
+        }
+      } else {
+        shrinkS = PRESS_SHRINK_S;
+        leave();
+      }
     };
 
     host.addEventListener("pointerenter", onPointerEnter);
@@ -231,6 +287,7 @@ export default function PlaqueBloom({ colour, seed }: Props) {
     host.addEventListener("pointermove", move, { passive: true });
     host.addEventListener("focusin", onFocusIn);
     host.addEventListener("focusout", leave);
+    host.addEventListener(PRESS_EVENT, onPress);
     return () => {
       cancelAnimationFrame(raf);
       host.removeEventListener("pointerenter", onPointerEnter);
@@ -238,6 +295,8 @@ export default function PlaqueBloom({ colour, seed }: Props) {
       host.removeEventListener("pointermove", move);
       host.removeEventListener("focusin", onFocusIn);
       host.removeEventListener("focusout", leave);
+      host.removeEventListener(PRESS_EVENT, onPress);
+      box.removeAttribute(POOL_ATTR);
     };
   }, [colour, seed]);
 

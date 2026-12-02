@@ -93,8 +93,9 @@ const FRAME =
 const NAV =
   "relative order-first w-full [@media(max-width:1023.98px)]:flex [@media(min-width:1024px)_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)]:flex [@media(max-width:1023.98px)]:flex-1 [@media(min-width:1024px)_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)]:flex-1 [@media(max-width:1023.98px)]:items-center [@media(min-width:1024px)_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)]:items-center [@media(max-width:1023.98px)]:justify-center [@media(min-width:1024px)_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)]:justify-center [@media(max-width:1023.98px)]:py-6 [@media(min-width:1024px)_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)]:py-6 " +
   `lg:[@media_not_all_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)]:absolute lg:[@media_not_all_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)]:inset-x-0 lg:[@media_not_all_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)]:top-0 ${LEAN_ROW}`;
-// The phone line above the title (lg:hidden: from 1024 each plaque shows its name on hover; it stays on a
-// touch screen held upright up to 1366, which has the phone design, layout1440).
+// The phone line above the title (lg:hidden: from 1024 each plaque shows its name on hover, or under a finger's
+// press on a touch screen; it stays on a touch screen held upright up to 1366, which has the phone design,
+// layout1440). It names the hovered or pressed plaque (PlaqueCycle).
 const LINE =
   "order-2 mb-3 font-[family-name:var(--font-sans)] font-semibold [font-synthesis:weight] [-webkit-text-stroke:0.4px_currentColor] text-[12px] uppercase leading-none tracking-[0.2em] text-[color:var(--ring)] lg:[@media_not_all_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)]:hidden";
 // "Pause motion" where nothing is drawn and it is on screen on arrival: on phones in the

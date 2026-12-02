@@ -48,7 +48,10 @@ import OpenerLight from "./OpenerLight";
  * Cartier's stone pages, and a click floods the whole photo with it (OpenerReveal; user, 24 and
  * 26 Oct). It is registered to the photo and the same pixel size, so it shows in place. Its
  * canvas covers the whole frame: beside the picture (wide screens) the drawing is mirrored as
- * the stone is, so the water carries on across the picture's edge. Laptops and desktops only.
+ * the stone is, so the water carries on across the picture's edge. The trail follows a mouse on
+ * laptops and desktops, and a finger on phones and iPads (owner, 1 Dec). On phones and iPads the page
+ * holds still on the photo and only the arrow opens the drawing, which then stays (owner, 1 Dec:
+ * "remove scroll ... dont remove hover revealing effect"; OpenerReveal, ScrollHint).
  *
  * Effects (23 Oct, effect 5): everything in the frame (the picture with its mirrored and
  * stretched stone, STAGE) is the opener's arrival target (data-mc-opener, ChapterMotion), so

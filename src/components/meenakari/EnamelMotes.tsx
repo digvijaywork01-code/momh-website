@@ -71,6 +71,10 @@ export default function EnamelMotes({ seed = 7, density = 1 }: Props) {
   const fine = motion.finePointer;
   // The lean toward the pointer (reduced motion too: motion.ts).
   const follow = fine;
+  // Phones and iPads (owner, 1 Dec: the bubbles there too): sized near their laptop size in px, not
+  // in proportion to the narrow screen, where they came out under 1 px across and invisible (test, 1
+  // Dec: 215 painted px at 390 wide against 6,697 at 1440). Laptops and desktops as before.
+  const roomy = !motion.desktop;
 
   useEffect(() => {
     const canvas = ref.current;
@@ -151,7 +155,7 @@ export default function EnamelMotes({ seed = 7, density = 1 }: Props) {
         W = w;
         H = h;
         dpr = d;
-        k = clamp(W / 1600, 0.4, 1.4);
+        k = clamp(W / 1600, roomy ? 0.85 : 0.4, 1.4);
         canvas.width = Math.round(W * dpr);
         canvas.height = Math.round(H * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -159,13 +163,13 @@ export default function EnamelMotes({ seed = 7, density = 1 }: Props) {
       measure();
       if (!motes.length && W && H) {
         // Count scales with the hero's area: 40 on a 1600 x 1200 hero, about 9 on a phone.
-        const n = clamp((W * H) / 1_920_000, 0.22, 1.3) * density;
+        const n = clamp((W * H) / 1_920_000, roomy ? 0.4 : 0.22, 1.3) * density;
         motes = TIERS.flatMap((t) =>
           Array.from({ length: Math.max(1, Math.round(t.n * n)) }, () => ({
             disc: t.disc,
             u: pick([0.02, 0.98]),
             v: rand(),
-            r: pick(t.r) * (n < 0.5 ? Math.max(0.4, n * 2) : 1),
+            r: pick(t.r) * (!roomy && n < 0.5 ? Math.max(0.4, n * 2) : 1),
             a: pick(t.a),
             vy: pick(t.vy),
             sa: pick([3, 15]),
@@ -268,7 +272,7 @@ export default function EnamelMotes({ seed = 7, density = 1 }: Props) {
       document.removeEventListener("visibilitychange", onVis);
       applyRef.current = () => {};
     };
-  }, [loaded, ready, fine, follow, seed, density]);
+  }, [loaded, ready, fine, follow, seed, density, roomy]);
 
   return (
     <canvas

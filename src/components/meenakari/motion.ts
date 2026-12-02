@@ -20,15 +20,19 @@ import { useSyncExternalStore } from "react";
  *   Remembered in localStorage, inside try/catch (private windows can throw).
  *
  * - desktop: a laptop or desktop (a mouse or trackpad that can hover, on a screen 1024 px
- *   or wider). The motes, the opener's bokeh and "Pause motion" run only here (user, 24 Oct:
- *   "there is no need for the effect on mobile and iPad, only on laptop and desktop"); the
- *   light under the plaques and the hover bloom use the same query in CSS (PlaqueLink).
+ *   or wider). "Pause motion" runs only here; the motes and the opener's bokeh ran only here too (user,
+ *   24 Oct: "there is no need for the effect on mobile and iPad, only on laptop and desktop") until the
+ *   owner put the bubbles on phones and iPads, without a Pause button (1 Dec; islands, OpenerBokeh); the
+ *   light under the plaques and the hover bloom use the same query in CSS (PlaqueLink). A finger's
+ *   press on a plaque shows its look on phones and iPads too, the bloom included (owner, 1 Dec;
+ *   PlaquePress); a mouse, a trackpad and the keyboard light the bloom only here.
  * - phone: an upright phone (PHONE_QUERY, under 768 px wide). Cartier's phone page keeps its scroll
  *   effects, so ours do too (user, 29 Oct: "check Cartier's mobile website and add the same
  *   effect for mobile"): the opener's pin and drawing, the word reveals, the photos opening and
  *   moving inside their frames, B growing and the colour flooding the statement band. Cartier
  *   turns off the hang back, the fades, the speeds and anything that follows the pointer there,
- *   and so do we; the motes, the bokeh and "Pause motion" stay laptop and desktop only. Upright
+ *   and so do we; "Pause motion" stays laptop and desktop only (the motes and the bokeh show here
+ *   since 1 Dec, above). Upright
  *   tablets now count as phones too (user, 14 Nov: "why does it have a different design, make it
  *   similar"): anything upright under 1024 px, and a touch screen held upright up to 1366 px wide (the
  *   biggest iPads, 12.9 and 13 inch, 1024 x 1366 and 1032 x 1376; owner, 1 Dec, as the 14 Nov rule;
@@ -40,7 +44,7 @@ import { useSyncExternalStore } from "react";
  * - wide: a touch screen 1024 px or wider (an iPad on its side), not a laptop and not held upright up
  *   to 1366 px (phone). It gets the laptop design (user, 14 Nov, as above): the opener's pin and
  *   drawing, the scroll effects and the colour flooding the band; nothing that follows a pointer, and
- *   as on phones no motes, bokeh or "Pause motion".
+ *   as on phones no "Pause motion" (the motes and the bokeh show since 1 Dec, above).
  *
  * The server and the first client render see `ready: false`, so the server HTML never
  * depends on any of this (no hydration mismatch); effects start after the first commit.

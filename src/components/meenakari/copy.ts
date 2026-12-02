@@ -28,4 +28,6 @@ export const COPY = {
   discover: "Discover",
   /** The opener's hint and its arrow (ScrollHint; Cartier's "Scroll to discover"). */
   scrollToDiscover: "Scroll to discover",
+  /** The same on a phone or an iPad, where the arrow is what opens the drawing (owner, 1 Dec). */
+  clickToDiscover: "Click to discover",
 } as const;

@@ -3,7 +3,8 @@ import { headerLogo } from "./momhHeader";
 
 import { useEffect } from "react";
 import { SCRUB } from "./effects";
-import { useMotion } from "./motion";
+import { getMotion, useMotion } from "./motion";
+import { onScrollFrame } from "./SmoothScroll";
 
 /*
  * Phones and tablets: the header is see-through all the way down this page, so a line of lettering
@@ -49,13 +50,26 @@ export default function UnderBarFade({ anchor }: { anchor: string }) {
     const kick = () => {
       if (!raf) raf = requestAnimationFrame(update);
     };
-    window.addEventListener("scroll", kick, { passive: true });
+    // On a touch screen the page's scroll is written by SmoothScroll (a finger's too, 1 Dec): faded in
+    // that same frame, not a frame later from the scroll event (which then finds it done). A mouse as before.
+    let synced = Number.NaN;
+    const onScroll = () => {
+      if (window.scrollY !== synced) kick();
+    };
+    const unfollow = onScrollFrame(() => {
+      if (getMotion().finePointer) return;
+      cancelAnimationFrame(raf);
+      update();
+      synced = window.scrollY;
+    });
+    window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", kick);
     window.addEventListener("hashchange", kick);
     kick();
     return () => {
+      unfollow();
       cancelAnimationFrame(raf);
-      window.removeEventListener("scroll", kick);
+      window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", kick);
       window.removeEventListener("hashchange", kick);
       for (const el of lines) el.style.filter = "";

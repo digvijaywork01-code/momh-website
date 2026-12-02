@@ -1,7 +1,7 @@
 import React from "react";
 import PlaqueLink from "./PlaqueLink";
 import type { PlaqueVM } from "./toViewModel";
-import { DESIGN_WIDTH, PLAQUES, PLAQUE_ROW, phoneRowUnit, vars } from "./layout1440";
+import { DESIGN_WIDTH, PLAQUES, PLAQUE_ROW, TABLET_PLAQUE_SIZES, phoneRowUnit, vars } from "./layout1440";
 
 /*
  * The four plaques, used by the hero and by every chapter footer: one set of links at
@@ -37,12 +37,18 @@ type Props = {
 // The unit switches at lg: phone unit below, the section's design px from 1024 (but the phone unit on a
 // touch screen held upright up to 1366, which has the phone design; layout1440).
 const UNIT = "[--mc-r:var(--mc-rp)] lg:[@media_not_all_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)]:[--mc-r:var(--mc-u)]";
+// A tablet held upright (a touch screen 600 px or wider, up to 1366, with the phone design): the row
+// grows past the phone's cap to the main screen's 150 px plaques there (675 px for the four), still
+// inside the screen's side margins (owner, 1 Dec: "Make the plaque size bigger in ipad"; it was the
+// phone's 72 px; the 675 is TABLET_ROW_MAX in layout1440, which sizes the images). Phones, a phone on its
+// side and every mouse window keep the phone unit.
+const TABLET_ROW = "[@media(min-width:600px)_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)]:[--mc-r:calc(min(100cqw_-_32px,675px)/var(--rw))]";
 const DRAWN =
-  `${UNIT} relative mx-auto flex w-[calc(var(--rw)*var(--mc-r))] items-start ` +
+  `${UNIT} ${TABLET_ROW} relative mx-auto flex w-[calc(var(--rw)*var(--mc-r))] items-start ` +
   "lg:[@media_not_all_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)]:absolute lg:[@media_not_all_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)]:left-[calc(var(--rx)*var(--mc-u))] lg:[@media_not_all_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)]:top-[calc(var(--ry)*var(--mc-u))] " +
   "lg:[@media_not_all_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)]:mx-0 lg:[@media_not_all_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)]:h-[calc(var(--rh)*var(--mc-u))]";
 const FALLBACK =
-  `${UNIT} relative mx-auto flex items-center justify-center gap-[calc(var(--rg)*var(--mc-r))] ` +
+  `${UNIT} ${TABLET_ROW} relative mx-auto flex items-center justify-center gap-[calc(var(--rg)*var(--mc-r))] ` +
   "lg:[@media_not_all_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)]:absolute lg:[@media_not_all_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)]:inset-x-0 lg:[@media_not_all_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)]:top-[calc(var(--ry)*var(--mc-u))] lg:[@media_not_all_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)]:h-[calc(var(--rh)*var(--mc-u))]";
 const ITEM =
   "shrink-0 ml-[calc(var(--pg)*var(--mc-r))] mt-[calc(var(--pdy)*var(--mc-r))] " +
@@ -89,6 +95,7 @@ export default function PlaqueRow({ plaques, top, linked, current, size = 1, col
               linked={linked}
               current={q.anchor !== null && current === q.anchor}
               phoneSizes={column ? PHONE_COLUMN_SIZES : undefined}
+              tabletSizes={column ? undefined : TABLET_PLAQUE_SIZES}
             />
           </li>
         );

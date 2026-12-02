@@ -104,6 +104,8 @@ export default function ChapterScrub({ anchor }: Props) {
   // it (OpenerReveal runs whenever motion is allowed): the fades alone run then, so no line slides
   // under the logo (review, 28 Oct).
   const phone = motion.phone;
+  // A touch screen (phones and iPads, either way up): the opening statement arrives sooner there.
+  const touch = !motion.finePointer;
   // (A touch screen as wide as a laptop's layout as a laptop: user, 14 Nov.)
   const full = (motion.desktop || phone || motion.wide) && mayMoveAmbient(motion);
   const fadesOnly = !full && (motion.desktop || motion.wide) && mayAnimate(motion);
@@ -157,6 +159,11 @@ export default function ChapterScrub({ anchor }: Props) {
       // (On a phone a little lower, so the name is whole as the opener's drawing opens: ChapterStory
       // PHONE_RISE.)
       if (t.range === "names") return phone ? [vh, 0.85 * vh] : [0.9 * vh, 0.7 * vh];
+      // The opening statement on a touch screen: from its top coming onto the screen to its top at 70%
+      // (owner, 2 Dec, on the cream band under the drawing: "when user try to reach then there is slight
+      // delay so reduce that for this section only"; measured at 390 x 844: its words began only with
+      // its top at 73% and were whole at 40%, so the band showed empty for about 300 px of scroll).
+      if (t.range === "statement" && touch) return [vh, 0.7 * vh];
       if (t.range === "display") return [SCRUB.display.reveal[0] * vh, SCRUB.display.reveal[1] * vh];
       return [0.75 * vh, Math.min(0.75 * vh - 1, vh / 2 - h / 2)];
     };
@@ -442,7 +449,7 @@ export default function ChapterScrub({ anchor }: Props) {
       window.removeEventListener("mc:chapter-open", relayout);
       clearAll();
     };
-  }, [anchor, on, fadesOnly, phone]);
+  }, [anchor, on, fadesOnly, phone, touch]);
 
   return null;
 }

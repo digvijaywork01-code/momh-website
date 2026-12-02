@@ -5,6 +5,7 @@ import { useWindowLoaded } from "./useWindowLoaded";
 import { mayMoveAmbient, useMotion } from "./motion";
 import { MOTE_CREAM, MOTE_GOLD } from "./effects";
 import { canvasDpr, clamp, ease, rng, smoothstep, sprite } from "./motesCore";
+import { onScrollFrame } from "./SmoothScroll";
 
 /*
  * Faint gold motes floating over a chapter's ground (effect 7): our version of the
@@ -72,6 +73,22 @@ type Field = {
   twinkle: { disc: readonly [number, number]; speck: readonly [number, number]; period: readonly [number, number] };
   pull: { radius: number; share: number; brighten: number; lag: number };
 };
+
+/*
+ * Phones and iPads draw less (owner, 2 Dec: "cartier smooth scroll works on each device, then why not
+ * our"; Cartier's phone page runs 22 scroll effects to its laptop page's 31). Touch screens only; a mouse
+ * or trackpad as before. Measured at 390 x 844 @3, CPU x4, a finger drag over the ground: the ground's
+ * bubbles cost 1.4 ms of the main thread and a third of the GPU process's time each frame
+ * (lighter-2026-12-02). So on touch:
+ * - a canvas pixel per screen pixel (TOUCH_DPR; was 1.5): soft discs, 2.25 times fewer pixels to draw;
+ * - while the page moves the bubbles hold still on the ground (their drift and twinkle wait) and are
+ *   drawn once a frame, in the scroll step itself (onScrollFrame), not by a loop of their own beside it;
+ *   they drift again TOUCH_REST_MS after the page stops;
+ * - at rest they drift at 30 frames a second (TOUCH_REST_FRAME_MS), a slow drift that needs no more.
+ */
+const TOUCH_DPR = 1;
+const TOUCH_REST_MS = 160;
+const TOUCH_REST_FRAME_MS = 1000 / 30 - 4;
 const FIELDS: Record<Variant, Field> = {
   // The chapter ground: specks, small discs, a few large faint discs, gold and cream.
   ground: {
@@ -143,6 +160,12 @@ export default function GroundMotes({ seed = 11, variant = "ground" }: Props) {
   const fine = motion.finePointer;
   // The pull toward the pointer (reduced motion too: motion.ts).
   const follow = fine;
+  // Phones and iPads (owner, 1 Dec: the bubbles there too): sized near their laptop size in px, not
+  // in proportion to the narrow screen, where they came out under 1 px across and invisible (test, 1
+  // Dec: 215 painted px at 390 wide against 6,697 at 1440). Laptops and desktops as before.
+  const roomy = !motion.desktop;
+  // A touch screen: draws less (TOUCH_DPR, above).
+  const touch = !fine;
 
   useEffect(() => {
     const canvas = ref.current;
@@ -167,6 +190,9 @@ export default function GroundMotes({ seed = 11, variant = "ground" }: Props) {
     let raf = 0;
     let inView = false;
     let still = !movingRef.current;
+    // Touch: the scroll the bubbles were last drawn for (by a scroll step), and the wait for the rest.
+    let drawnY = Number.NaN;
+    let restTimer = 0;
     let motes: Mote[] = [];
     let rMax = 30;
 
@@ -236,12 +262,12 @@ export default function GroundMotes({ seed = 11, variant = "ground" }: Props) {
       const w = wrap.clientWidth;
       const g = wrap.clientHeight;
       const hc = canvas.clientHeight;
-      const d = canvasDpr(w, hc, fine);
+      const d = touch ? Math.min(TOUCH_DPR, window.devicePixelRatio || 1) : canvasDpr(w, hc, fine);
       if (w !== W || hc !== Hc || d !== dpr) {
         W = w;
         Hc = hc;
         dpr = d;
-        k = clamp(W / 1440, 0.45, 1.4);
+        k = clamp(W / 1440, roomy ? 0.85 : 0.45, 1.4);
         canvas.width = Math.round(W * dpr);
         canvas.height = Math.round(Hc * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -255,17 +281,20 @@ export default function GroundMotes({ seed = 11, variant = "ground" }: Props) {
 
     const frame = (now: number) => {
       raf = 0;
+      // Touch at rest: every other frame of a 60 Hz screen (30 a second).
+      if (touch && last && now - last < TOUCH_REST_FRAME_MS) return run();
       const dt = last ? Math.min((now - last) / 1000, 0.05) : 1 / 60;
       last = now;
       time += dt;
       ptr.on = ease(ptr.on, ptr.onTo, dt, 0.6);
       const { gx, gy } = draw();
+      drawnY = Number.NaN;
       ptr.x = ease(ptr.x, gx, dt, F.pull.lag);
       ptr.y = ease(ptr.y, gy, dt, F.pull.lag);
       run();
     };
     const run = () => {
-      if (!raf && !still && inView && !document.hidden && W && G) raf = requestAnimationFrame(frame);
+      if (!raf && !restTimer && !still && inView && !document.hidden && W && G) raf = requestAnimationFrame(frame);
     };
     const stop = () => {
       cancelAnimationFrame(raf);
@@ -273,9 +302,30 @@ export default function GroundMotes({ seed = 11, variant = "ground" }: Props) {
       last = 0;
     };
 
+    // Touch: the page moving (a scroll step of SmoothScroll's, or the browser's own scroll). The loop
+    // waits and the bubbles, held where they are on the ground, are drawn for this scroll in this frame;
+    // the loop runs again once the page has rested TOUCH_REST_MS. (The scroll event after a step of
+    // SmoothScroll's finds the page where it was drawn: nothing to draw again.)
+    const onTouchScroll = () => {
+      if (!inView || !W || !G) return;
+      if (!still) {
+        stop();
+        window.clearTimeout(restTimer);
+        restTimer = window.setTimeout(() => {
+          restTimer = 0;
+          run();
+        }, TOUCH_REST_MS);
+      }
+      if (window.scrollY === drawnY) return;
+      drawnY = window.scrollY;
+      draw();
+    };
+    const unfollow = touch ? onScrollFrame(onTouchScroll) : () => {};
+
     // Still mode: the motes are painted on the ground, so a scroll repaints them in place.
     let scrollRaf = 0;
     const onScroll = () => {
+      if (touch) return onTouchScroll();
       if (!still || scrollRaf || !inView) return;
       scrollRaf = requestAnimationFrame(() => {
         scrollRaf = 0;
@@ -332,6 +382,8 @@ export default function GroundMotes({ seed = 11, variant = "ground" }: Props) {
     document.addEventListener("visibilitychange", onVis);
     return () => {
       stop();
+      unfollow();
+      window.clearTimeout(restTimer);
       cancelAnimationFrame(scrollRaf);
       ro.disconnect();
       io.disconnect();
@@ -341,7 +393,7 @@ export default function GroundMotes({ seed = 11, variant = "ground" }: Props) {
       document.removeEventListener("visibilitychange", onVis);
       applyRef.current = () => {};
     };
-  }, [loaded, ready, fine, follow, seed, F]);
+  }, [loaded, ready, fine, follow, seed, F, roomy, touch]);
 
   return (
     // As tall as the ground; the canvas inside is one screen tall and sticks while the
@@ -352,7 +404,13 @@ export default function GroundMotes({ seed = 11, variant = "ground" }: Props) {
       <canvas
         ref={ref}
         data-mc-motes={variant}
-        className="sticky top-0 block h-screen w-full opacity-0 mix-blend-screen transition-opacity [transition-duration:1200ms]"
+        className={
+          "sticky top-0 block h-screen w-full opacity-0 transition-opacity [transition-duration:1200ms]" +
+          // The paper field's wrapper is see-through (opacity, mask), so it is its own group: the screen
+          // blend inside it meets nothing and changes no pixel. On touch it is dropped (2 Dec, a full-screen
+          // blend pass less each frame); laptops keep the class as it was.
+          (variant === "paper" && ready && !fine ? "" : " mix-blend-screen")
+        }
       />
     </div>
   );

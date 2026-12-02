@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
+import { getMotion } from "./motion";
+import { onScrollFrame } from "./SmoothScroll";
 
 /*
  * What the see-through header's logo sits over, for its colour (user, 27 Oct, a screenshot of the
@@ -83,17 +85,36 @@ export default function HeaderBackdrop({ anchor }: Props) {
     const kick = () => {
       if (!raf) raf = requestAnimationFrame(check);
     };
+    // On a touch screen the page's scroll is written by SmoothScroll (a finger's too, 1 Dec): looked at in
+    // that same frame, once every effect has moved with it (the ink's line, the header's tone: a
+    // microtask, after the glided step), not a frame later from the scroll event. A mouse as before.
+    let synced = Number.NaN;
+    let alive = true;
+    const onScroll = () => {
+      if (window.scrollY !== synced) kick();
+    };
+    const unfollow = onScrollFrame(() => {
+      if (getMotion().finePointer) return;
+      queueMicrotask(() => {
+        if (!alive) return;
+        cancelAnimationFrame(raf);
+        check();
+        synced = window.scrollY;
+      });
+    });
     const watch = new MutationObserver(kick);
     watch.observe(html, { attributes: true, attributeFilter: ["data-header-links", "data-header-tone", "data-header-menu"] });
     watch.observe(section, { attributes: true, subtree: true, attributeFilter: ["data-mc-ink-y"] });
-    window.addEventListener("scroll", kick, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", kick);
     window.addEventListener("hashchange", kick);
     kick();
     return () => {
+      alive = false;
+      unfollow();
       cancelAnimationFrame(raf);
       watch.disconnect();
-      window.removeEventListener("scroll", kick);
+      window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", kick);
       window.removeEventListener("hashchange", kick);
       set(false);

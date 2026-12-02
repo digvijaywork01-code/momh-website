@@ -10,8 +10,9 @@ import { mayMoveAmbient, useMotion } from "./motion";
  * and drift a few px over about 20 s, with the Web Animations API (no @keyframes).
  *
  * Client only: nothing renders on the server or without JavaScript, so the opener is
- * exactly a4 there. Laptops and desktops only (motion.desktop; user, 24 Oct: no effects on
- * phones or iPads, which also have no "Pause motion" button). Save-Data and "Pause motion": the discs hold still
+ * exactly a4 there. Laptops and desktops, and since 1 Dec phones and iPads too (owner, 1 Dec:
+ * bubbles there, "Yes, no Pause button"; until then laptops only, user, 24 Oct). Phones and iPads
+ * still have no "Pause motion" button. Save-Data and "Pause motion": the discs hold still
  * (reduced motion: as for everyone, motion.ts, as Cartier).
  * Off-screen or in a hidden tab the browser does not paint them; the animations are also
  * paused while the opener is off-screen.
@@ -42,7 +43,7 @@ export default function OpenerBokeh() {
     if (motion.ready) setShown(true);
   }, [motion.ready]);
 
-  const on = shown && motion.desktop;
+  const on = shown && (motion.desktop || motion.phone || motion.wide);
 
   useEffect(() => {
     const els = refs.current.filter((e): e is HTMLSpanElement => !!e);

@@ -9,22 +9,28 @@ import { useMotion } from "./motion";
  * static design. Imported only from inside the block, so they stay in the block's own
  * chunk (RenderBlocks loads the block itself through next/dynamic), and each is fetched
  * only when its switch (the block's `motes` box) is on.
- * The motes are for laptops and desktops only (user, 24 Oct): on phones and iPads they are
- * not mounted, so their code is not even fetched there (motion.desktop).
+ * Where the page's motion runs: laptops and desktops (motion.desktop), phones and upright iPads
+ * (motion.phone) and iPads on their side (motion.wide). Until 1 Dec laptops and desktops only (user,
+ * 24 Oct); the owner then asked for the bubbles on phones and iPads too, without a Pause button there
+ * (1 Dec: "Yes, no Pause button"). Elsewhere (a mid-size mouse window) they are not mounted, so their
+ * code is not even fetched. On a touch screen they do not lean to a pointer (finePointer) and draw at
+ * the touch pixel-density cap (motesCore DPR_CAP.touch).
  */
 
 const EnamelMotesCanvas = dynamic(() => import("./EnamelMotes"), { ssr: false });
 const GroundMotesCanvas = dynamic(() => import("./GroundMotes"), { ssr: false });
 
+const bubbles = (m: ReturnType<typeof useMotion>) => m.desktop || m.phone || m.wide;
+
 export function EnamelMotes() {
-  return useMotion().desktop ? <EnamelMotesCanvas /> : null;
+  return bubbles(useMotion()) ? <EnamelMotesCanvas /> : null;
 }
 
 export function GroundMotes() {
-  return useMotion().desktop ? <GroundMotesCanvas /> : null;
+  return bubbles(useMotion()) ? <GroundMotesCanvas /> : null;
 }
 
 /** Cartier's bokeh over the opener (photo and drawing) and the statement band (GroundMotes variant "paper"). */
 export function PaperMotes() {
-  return useMotion().desktop ? <GroundMotesCanvas variant="paper" seed={23} /> : null;
+  return bubbles(useMotion()) ? <GroundMotesCanvas variant="paper" seed={23} /> : null;
 }
