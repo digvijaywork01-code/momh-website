@@ -32,10 +32,11 @@ import { glowLine } from "./ChapterMotion";
  *   reaches the Sunita Shekhawat title, as it's overlapping"); a display line closer to it
  *   (SCRUB.display.fade). On a phone only where it also carries data-mc-phone-fade (the opening
  *   statement, white on the ink by then: user, 29 Oct, "turn white and start fading as it moves
- *   upward") and the opener is pinned (the ink reaches the words in time only then): before its
- *   top reaches the bottom of the site's bar (SCRUB.phoneFade); data-mc-phone-fade="prev" fades as
- *   the block before it does (the sentence with its name, so both go together as the name nears
- *   the bar).
+ *   upward") and the opener is pinned (the ink reaches the words in time only then): not as a
+ *   whole but line by line, each line as it comes up to the MOMH logo, gone as it touches the logo's
+ *   bottom edge, so none is seen going behind it (SCRUB.phoneEdge; owner, 2 Dec, after several tries:
+ *   "all I want as the text reaches logo it start fading instead of hiding behind it"). The display
+ *   lines too, on a phone ("same with the other text section"), in place of their fade before the logo.
  * - float: the block moves at its own speed across its whole pass (data-mc-speed: + faster,
  *   - slower, a share of the screen's height, capped), at its drawn place when centred.
  * - depth: a photo's picture slides slowly inside its frame across the frame's whole pass and
@@ -70,13 +71,13 @@ type Target = {
   words: Word[];
   lines: number;
   lineH: number;
+  /** Each line's top in the block, px, in order (measured with its words). */
+  lineTops: number[];
   /** A photo's picture (for "depth"). */
   img: HTMLElement | null;
   /** The drift cap (design px), and the drifting block this one sits in (its fade counts it). */
   driftCap: number;
   driftParent: Target | null;
-  /** On a phone, the block whose fade this one shares (data-mc-phone-fade="prev"). */
-  fadeWith: Target | null;
   /** The [data-mc-glow] span of a line that glows once, and whether it has. */
   glow: HTMLElement | null;
   glowed: boolean;
@@ -131,11 +132,11 @@ export default function ChapterScrub({ anchor }: Props) {
           : [],
         lines: 1,
         lineH: 0,
+        lineTops: [],
         glow: el.querySelector<HTMLElement>("[data-mc-glow]"),
         img: kinds.has("depth") ? el.querySelector<HTMLElement>("img") : null,
         driftCap: Number(el.dataset.mcDriftCap ?? SCRUB.drift.cap) || SCRUB.drift.cap,
         driftParent: null,
-        fadeWith: null,
         glowed: false,
         goal: {},
         shown: {},
@@ -148,10 +149,6 @@ export default function ChapterScrub({ anchor }: Props) {
       for (const o of targets) if (o !== t && o.kinds.has("drift") && o.el.contains(t.el) && (!best || best.el.contains(o.el))) best = o;
       t.driftParent = best;
     }
-    targets.forEach((t, i) => {
-      if (t.el.dataset.mcPhoneFade === "prev")
-        t.fadeWith = targets.slice(0, i).reverse().find((o) => o.el.hasAttribute("data-mc-phone-fade")) ?? null;
-    });
     // A drifting block's move now, px: Cartier's 0.2 px a px, up to its cap.
     const driftPx = (t: Target, vh: number) => Math.min((t.goal.drift ?? 0) * SCRUB.drift.vh * vh, t.driftCap * u);
     // Where a block's words start and finish coming into focus: its top on the screen, px.
@@ -171,6 +168,13 @@ export default function ChapterScrub({ anchor }: Props) {
     let header = 0;
     // The logo's bottom edge while the header is see-through, else null (read once a frame).
     let logoEdge: number | null = null;
+    // On a phone, the logo's bottom edge and height on the screen (the line fade), read once a frame; the
+    // bar's bottom edge without one.
+    let phoneLogo = { bottom: 0, h: 0 };
+    const readPhoneLogo = () => {
+      const r = phone ? headerLogo()?.getBoundingClientRect() : undefined;
+      phoneLogo = r ? { bottom: r.bottom, h: r.height } : { bottom: header, h: 0 };
+    };
     const readLogoEdge = () => {
       const logo = document.documentElement.dataset.headerLinks ? headerLogo() : null;
       logoEdge = logo ? logo.getBoundingClientRect().bottom : null;
@@ -207,6 +211,7 @@ export default function ChapterScrub({ anchor }: Props) {
         const lineOf = new Map(order.map(([, i], k) => [i, k]));
         for (const w of t.words) w.line = lineOf.get(w.line) ?? 0;
         t.lines = tops.length;
+        t.lineTops = order.map(([y]) => y);
         t.lineH =
           t.lines > 1
             ? (order[t.lines - 1][0] - order[0][0]) / (t.lines - 1)
@@ -238,21 +243,15 @@ export default function ChapterScrub({ anchor }: Props) {
       // Its top on the screen, as it hangs back: its own drift (set just above) and the block's it
       // drifts in (that block's goal is set first: the targets run in document order).
       const seen = top + (t.kinds.has("drift") ? driftPx(t, vh) : 0) + (t.driftParent ? driftPx(t.driftParent, vh) : 0);
-      if (t.kinds.has("fade")) {
-        if (phone) {
-          // The bar is solid: before its bottom edge, as before the logo; as the block it shares
-          // its fade with, if any (a phone has no drift). Not without the pin (OpenerReveal).
-          const f = t.fadeWith ?? t;
-          const [from, to] = SCRUB.phoneFade;
-          const end = header + to * vh;
-          let start = header + from * vh;
-          // Never before the words of either have all arrived (in the leading block's terms).
-          if (f.kinds.has("words")) start = Math.min(start, revealSpan(f, vh, f.h)[1]);
-          if (t.kinds.has("words")) start = Math.min(start, revealSpan(t, vh, h)[1] - (t.top - f.top));
-          g.fade = document.documentElement.hasAttribute("data-mc-phone-pin")
-            ? along(f === t ? seen : f.top - sy, Math.max(start, end + 1), end)
-            : 0;
-        } else if (logoEdge === null) g.fade = along(seen, header - 0.075 * vh, header - 0.405 * vh);
+      // On a phone, the opening statement and the display lines fade line by line from the logo up
+      // (SCRUB.phoneEdge, write): where the logo's bottom edge is, px down from the block's top (a phone
+      // has no drift). The statement not without the pin (OpenerReveal): far above it then, no fade.
+      if (phone && t.words.length && (t.el.hasAttribute("data-mc-phone-fade") || t.range === "display")) {
+        const pinned = document.documentElement.hasAttribute("data-mc-phone-pin");
+        g.cut = pinned || !t.el.hasAttribute("data-mc-phone-fade") ? phoneLogo.bottom - top : -1e9;
+      }
+      if (t.kinds.has("fade") && !phone) {
+        if (logoEdge === null) g.fade = along(seen, header - 0.075 * vh, header - 0.405 * vh);
         else {
           const [from, to] = t.range === "display" ? SCRUB.display.fade : [0.2, 0.02];
           const end = logoEdge + to * vh;
@@ -278,6 +277,15 @@ export default function ChapterScrub({ anchor }: Props) {
       else el.style.removeProperty(prop);
     };
 
+    // A phone's line fade at the logo (SCRUB.phoneEdge): 1 while a line's top (px in its block) is `span`
+    // logo heights or more under the logo's bottom edge, 0 once it reaches that edge.
+    const lineFade = (t: Target, lineTop: number) => {
+      const cut = t.shown.cut;
+      if (cut === undefined) return 1;
+      // How far its top is under the logo's bottom edge (cut: that edge, px down from the block's top).
+      const under = lineTop - cut;
+      return clamp01(under / Math.max(1, SCRUB.phoneEdge.span * (phoneLogo.h || 60)));
+    };
     const write = (t: Target) => {
       const s = t.shown;
       if (t.words.length && s.reveal !== undefined) {
@@ -291,7 +299,8 @@ export default function ChapterScrub({ anchor }: Props) {
           const at = SCRUB.stagger * w.rank;
           const k = clamp01((p * total - at) / Math.max(1e-6, total - at));
           const fan = t.lines > 1 ? SCRUB.fan * (t.lines - 1) * (w.line / (t.lines - 1)) ** 3 * t.lineH * rest : 0;
-          setStyle(w.el, "opacity", k < 1 ? k.toFixed(3) : "");
+          const o = k * lineFade(t, t.lineTops[w.line] ?? 0);
+          setStyle(w.el, "opacity", o < 1 ? o.toFixed(3) : "");
           // (Design px on a laptop or desktop; screen px on a phone, as Cartier's phone blur is.)
           setStyle(w.el, "filter", k > 0 && k < 1 ? `blur(${((1 - k) * SCRUB.blur * (phone ? 1 : u)).toFixed(2)}px)` : "");
           setStyle(w.el, "position", fan > 0.05 ? "relative" : "");
@@ -343,6 +352,8 @@ export default function ChapterScrub({ anchor }: Props) {
         setStyle(t.img, "will-change", shift || zoom ? "translate, scale" : "");
       }
       if (s.fade !== undefined) opacity *= 1 - s.fade;
+      // (A block without words fades as one line, by its top.)
+      if (!t.words.length) opacity *= lineFade(t, 0);
       setStyle(t.el, "scale", scale < 0.9995 ? scale.toFixed(4) : "");
       setStyle(t.el, "opacity", opacity < 0.999 ? opacity.toFixed(3) : "");
     };
@@ -363,6 +374,7 @@ export default function ChapterScrub({ anchor }: Props) {
     const arm = () => {
       const sy = window.scrollY;
       readLogoEdge();
+      readPhoneLogo();
       for (const t of targets) {
         if (!t.el.offsetParent) continue;
         goals(t, sy);
@@ -377,6 +389,7 @@ export default function ChapterScrub({ anchor }: Props) {
     const follow = (panned: boolean) => {
       const sy = window.scrollY;
       readLogoEdge();
+      readPhoneLogo();
       for (const t of targets) {
         if (!t.el.offsetParent) continue;
         goals(t, sy);

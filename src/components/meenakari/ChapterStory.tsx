@@ -28,8 +28,8 @@ type Props = { chapter: ChapterVM };
 
 // A statement: the name over the sentence, centred. The wrapper hangs back and leans with the
 // pointer; the words of each come into focus with the scroll, and each line fades out before it
-// reaches the header's logo (ChapterScrub "fade"); on a phone both together, as the name nears the
-// site's bar (data-mc-phone-fade; "prev": as the one before), once the ink has turned them white
+// reaches the header's logo (ChapterScrub "fade"); on a phone line by line as each comes up to the logo,
+// gone as it touches it (data-mc-phone-fade, SCRUB.phoneEdge), once the ink has turned them white
 // (InkWash, INK_WASH.phone).
 const STATEMENT_BOX = "relative z-[1] w-full px-[var(--mc-p-side)] text-center lg:[@media_not_all_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)]:px-0";
 const LABEL =
@@ -127,7 +127,7 @@ function Statement({ label, text, driftCap }: { label?: string; text: string; dr
         data-mc-reveal="line"
         data-mc-scrub="words fade"
         data-mc-range="statement"
-        data-mc-phone-fade={label ? "prev" : ""}
+        data-mc-phone-fade
         className={`relative ${STATEMENT} ${label ? LABEL_GAP : ""}`}
       >
         <Words text={text} />

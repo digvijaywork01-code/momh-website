@@ -18,6 +18,9 @@ import { scrollGoal, smoothScrollTo } from "./SmoothScroll";
  * page still and only this arrow opens the drawing (owner, 1 Dec: "On mobile and ipad when this page
  * open then remove scroll, as sketch page will open only one when user click on below Click to
  * discover"; OpenerReveal), so there it reads "Click to discover" (laptops keep "Scroll to discover").
+ * Once the drawing is open there (the sketch page: the frame's data-mc-kept, OpenerReveal) the line and
+ * the arrow are gone, back at the top too (owner, 2 Dec: "Remove click to discover on sketch page"); the
+ * first scroll down glides on to the next section instead (OpenerReveal's snap).
  * Both lines are in the server HTML and CSS picks one, so neither flashes: the touch one on a touch
  * screen where the drawing can open, which is where the reveal's own attribute is on <html> (a phone's
  * pin, data-mc-phone-pin; an iPad on its side, data-header-links; both set before the first paint on a
@@ -52,7 +55,7 @@ const HINT =
   "[html[data-header-tone=dark]_&]:[--hint-fg:var(--hint-ink)] [html[data-header-tone=dark]_&]:[--hint-bg:var(--hint-paper)] " +
   "[html[data-mc-phone-pin]_&]:flex [html[data-mc-phone-pin]_&]:bottom-[calc(100lvh-100svh+max(8px,min(56px,100svh-50lvh-52vw-68px)))] [html[data-mc-phone-pin]_&]:[--hu:1px] " +
   "[transition:opacity_200ms_cubic-bezier(.445,.05,.55,.95),visibility_200ms,color_400ms] " +
-  "data-[away=true]:invisible data-[away=true]:opacity-0 " +
+  "data-[away=true]:invisible data-[away=true]:opacity-0 [[data-mc-kept]_&]:invisible [[data-mc-kept]_&]:opacity-0 " +
   "data-[away=true]:[transition:opacity_500ms_cubic-bezier(.445,.05,.55,.95),visibility_500ms,color_400ms] ";
 // Bold (user, 27 Oct: "bold the scroll text with icon"; 2 Nov: "why is it not bold?"): semibold, and
 // the 0.4 px stroke makes it show at this size (PlaqueLink NAME_LOCAL; set when the face was Caseopia,

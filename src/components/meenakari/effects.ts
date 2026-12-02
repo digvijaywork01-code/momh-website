@@ -119,12 +119,14 @@ export const SCRUB = {
    *  the floating logo's bottom edge (a statement's: 0.2 to 0.02), still gone before the logo.
    *  They also hang back at Cartier's rate (drift) meanwhile. */
   display: { reveal: [0.9, 0.65], fade: [0.14, 0.02] },
-  /** On a phone, the opening statement's fade (ChapterScrub data-mc-phone-fade): as the name's top
-   *  runs from phoneFade[0] to phoneFade[1] of the screen below the site's bar, the sentence with
-   *  it (user, 29 Oct: the words "turn white and start fading as they move upward"; then "the text
-   *  is fading too soon": it starts only as the name nears the bar, and the sentence's lines are gone
-   *  as they reach it; INK_WASH.phone has turned them white by then). */
-  phoneFade: [0.1, -0.04],
+  /** On a phone, the opening statement's fade (ChapterScrub data-mc-phone-fade), and the display lines'
+   *  (UnderBarFade where ChapterScrub does not run): line by line, each line as a whole, as it comes up
+   *  to the MOMH logo: whole until its top is phoneEdge.span logo heights under the logo's bottom edge,
+   *  gone as its top reaches that edge, so no line is ever seen going behind the logo (owner, 2 Dec:
+   *  "all I want as the text reaches logo it start fading instead of hiding behind it"; before that, a
+   *  fade begun lower was "too soon" and one still running over the logo was "hiding behind it").
+   *  INK_WASH.phone has turned the statement white by then. */
+  phoneEdge: { span: 1.2 },
   float: { cap: 80 },
   /** A photo's picture slides and zooms slowly inside its frame across the frame's whole pass,
    *  Cartier's MediaElement (user, 28 Oct, on Cartier's Haryma: "there is a frame that moves

@@ -90,7 +90,11 @@ import { onScrollFrame, scrollGoal, smoothScrollTo } from "./SmoothScroll";
  *   finger's trail draws as before, and no scroll floods the drawing in. A tap on the photo no longer
  *   glides; the arrow ("Click to discover" there, ScrollHint) glides through the reveal as before and
  *   then lets the page go. From then on the drawing stays for the rest of that visit (owner: keep the
- *   drawing), back at the top too, with no flood back, no hold and no trail (kept); opening the
+ *   drawing), back at the top too, with no flood back, no hold and no trail (kept). That is the sketch
+ *   page: it has no arrow nor "Click to discover" (frame[data-mc-kept], ScrollHint), and while the drawing
+ *   is still pinned at the top, the first scroll down glides on to the next section (snap; owner, 2 Dec:
+ *   "Remove click to discover on sketch page and show the next section when user scroll first time").
+ *   Opening the
  *   chapter again from the main screen or the menu starts at the photo and the hold once more.
  *   Arriving anywhere but the top (Back to a place in the chapter, a reload there, a turn there)
  *   counts as opened. Without WebGL, or once the drawing has failed, there is no hold.
@@ -181,6 +185,26 @@ const GLIDE_IDLE_MS = 600;
 /** On a touch screen, this far through the reveal counts as through it (the drawing is whole by then:
  *  a glide can come to rest a fraction of a pixel short of the pin's end). */
 const OPENED_AT = 0.99;
+/** The sketch page on a touch screen (the drawing kept and still pinned at the top, the page at or above
+ *  the pin's end): the first scroll down glides on to the next section, its top under the site's header
+ *  (owner, 2 Dec: "Remove click to discover on sketch page and show the next section when user scroll
+ *  first time"), over SNAP_S + SNAP_PER_SCREEN_S a screen of the way. So does one while the arrow's glide
+ *  is still running (owner, 2 Dec: "it takes 3-4 scroll which is frustrating": the glide held the page
+ *  through its slow last second); the drawing then floods on to whole as the page passes the pin's end.
+ *  A finger's way is read once it has moved SNAP_DECIDE_PX; up or sideways it is the page's own finger
+ *  scrolling as before. Down the page it glides on only once the finger has gone SNAP_SWIPE_PX, a real
+ *  swipe (owner, 2 Dec: "add slight delay. As it moves too fast even I just placed thumb"); until then
+ *  nothing moves, and a thumb that only rests or wobbles leaves the page where it is. */
+const SNAP_S = 0.8;
+const SNAP_PER_SCREEN_S = 0.4;
+const SNAP_DECIDE_PX = 6;
+const SNAP_SWIPE_PX = 30;
+/** Where it lands: the next section's top this share of the screen under the site's bar, the drawing's
+ *  last pearls fading into the colour above it and its words whole, clear of their fade at the bar
+ *  (SCRUB.phoneEdge; owner, 2 Dec: landing right under the bar, the words were half faded). */
+const SNAP_BELOW_BAR = 0.12;
+/** The scrolling keys that glide on from the sketch page (Shift+Space goes up). */
+const SNAP_KEYS = new Set([" ", "PageDown", "ArrowDown"]);
 /** Touches that start here are never held (hold): any dialog. Anything fixed over the page (the menu
  *  panel, the cookie notice) is let go too, but not the site's header bar: a swipe started on it
  *  scrolled the page and opened the drawing (owner, 1 Dec: "I told you only when user click -> click
@@ -214,6 +238,11 @@ const GHOST_SETTLE_S = 2;
  *  the rest of its trail has faded (2 x TRAIL_FADE_S), so a phone left on the held photo stops drawing
  *  (owner, 2 Dec: "Stop after 30 seconds", for the battery). */
 const GHOST_MOVE_S = 4 * GHOST_LOOP_S;
+/** A finger lifted on the photo leaves its white circle where it stopped, as a laptop's mouse resting there
+ *  does (owner, 2 Dec: "when I hover and stop then that white circle disappear ... it should not
+ *  disappear"), until the next touch moves the trail on or the drawing opens. Once the rest of its trail
+ *  has faded (this long after the lift) the circle stays as drawn with no more frames, for the battery. */
+const PARK_REST_S = 2 * TRAIL_FADE_S;
 /** The hint's pool: twice the mouse's (its blobs GHOST_SIZE times the radius) and brighter (GHOST_BRIGHT
  *  times the ink, held up to the moving stroke's cap, not the resting pool's): owner, 2 Dec, "make it
  *  twice as big and brighter". */
@@ -577,6 +606,10 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
     // Whether that is a finger (onTouch), not the mouse: a finger feeds the trail while the drawing
     // floods in too (step), and the flood still starts in the middle (fromPointer).
     let finger = false;
+    // A finger lifted on the photo whose circle stays there (PARK_REST_S): `client` holds its last place and
+    // it lays ink as a resting pointer; parkT, how long it has rested so.
+    let parked = false;
+    let parkT = 0;
     // Where the pointer was on the field last frame.
     let prev: { x: number; y: number } | null = null;
     // Where a finger's trail is, in screen pixels, gliding to `client` (FINGER_EASE_S); null for the
@@ -597,6 +630,17 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
     let holding = false;
     let gliding = false;
     let glideTimer = 0;
+    // The sketch page's glide on to the next section (snap, SNAP_*): whether its listeners are on (armed),
+    // whether it runs (snapping, held as the arrow's glide is, until it lands on snapY or GLIDE_IDLE_MS
+    // without a move), and the finger whose way is being read.
+    let snapArmed = false;
+    let snapping = false;
+    // A snap that took over from the arrow's glide part way through the reveal: the drawing goes on
+    // flooding in with the scroll until the pin's end, rather than jumping to whole (kept).
+    let snapThrough = false;
+    let snapY = 0;
+    let snapTimer = 0;
+    let snapTouch: { id: number; x: number; y: number } | null = null;
     let landing = true;
     // When a finger last touched (a click just after it is that finger's tap, onClick).
     let touchedAt = -1e9;
@@ -831,11 +875,12 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
       // (also while scrolling)"): on a phone a few pixels of scroll start the flood (PHOTO_AT), so on the
       // photo alone a stroke that scrolls the page would leave almost nothing.
       const over = !!pointer && pointer.x >= 0 && pointer.x <= MASK_W && pointer.y >= 0 && pointer.y <= MASK_H;
-      const feeding = over && (state === "photo" || (finger && state === "opening"));
+      const feeding = over && (state === "photo" || (finger && !parked && state === "opening"));
       if (feeding && pointer) {
         // (A finger's ribbon is wider: FINGER_WIDTH.)
         lay(pointer, prev, finger ? FINGER_WIDTH : 1, f);
         prev = { ...pointer };
+        if (parked) parkT += dt;
       } else prev = null;
       // The hint's ghost, on the photo only: as the mouse, mouse-sized (owner, 2 Dec: "small").
       const ghosting = ghostOn && state === "photo";
@@ -896,7 +941,7 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
     const holdHere = () => touchOpen && isShown() && canOpenNow();
     // The drawing kept (a touch screen, opened in this visit, the arrow's glide over): shown whole wherever
     // the page is, the header and the name as at the end of the reveal.
-    const kept = () => touchOpen && opened.current && !gliding;
+    const kept = () => touchOpen && opened.current && !gliding && !(snapping && snapThrough);
     // The hint (owner, 2 Dec; above): a touch screen whose drawing has loaded and can open, this chapter
     // shown and held at its photo (not opened, no glide), its photo not yet touched in this visit, the
     // page on view and the colour transition cleared off it.
@@ -1058,10 +1103,13 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
       // flood's edge still ripples after a scroll; else rest (on the photo, cleared: below VISIBLE_INK
       // not even the haze shows; with the drawing in, as last drawn). A still ghost's pool, once formed,
       // rests as drawn (GHOST_SETTLE_S), unless something else moves; so does a moving one once it has
-      // come to rest (GHOST_MOVE_S) and the rest of its trail has faded.
+      // come to rest (GHOST_MOVE_S) and the rest of its trail has faded, and a lifted finger's circle
+      // (PARK_REST_S).
       const rippling = state === "opening" && now - scrolledAt < RIPPLE_MS;
       const restAt = ghostStill.current ? GHOST_SETTLE_S : GHOST_MOVE_S + 2 * TRAIL_FADE_S;
-      const settled = ghosting && ghostT >= restAt && !feeding && !rippling;
+      const settled =
+        !rippling &&
+        ((ghosting && ghostT >= restAt && !feeding) || (parked && !ghosting && state === "photo" && parkT >= PARK_REST_S));
       if (!settled && (max >= VISIBLE_INK || feeding || ghosting || rippling)) raf = requestAnimationFrame(frameLoop);
       else {
         last = 0;
@@ -1115,13 +1163,23 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
             window.clearTimeout(glideTimer);
           } else glideIdle();
         }
+        if (snapping) {
+          if (Math.abs(window.scrollY - snapY) < 1) {
+            snapping = false;
+            snapThrough = false;
+            window.clearTimeout(snapTimer);
+          } else snapIdle();
+        }
         shut = !opened.current && !gliding;
-        hold(gliding || shut);
+        hold(gliding || shut || snapping);
         if (shut && window.scrollY > 0.5 && !document.documentElement.hasAttribute("data-nav-lock")) {
           window.scrollTo({ top: 0, behavior: "instant" });
         }
       } else hold(false);
+      snapArm(snapZone());
       const keep = kept();
+      // The sketch page has no arrow nor "Click to discover" (owner, 2 Dec; ScrollHint): the drawing is open.
+      frame.toggleAttribute("data-mc-kept", keep && canOpenNow());
       const back = !keep && (shut || p <= PHOTO_AT || (p < PHOTO_HEADING && scrollGoal() <= 4));
       const next = keep ? "open" : back ? "photo" : p >= 1 ? "open" : "opening";
       if (next !== "photo" && !ready) load();
@@ -1188,12 +1246,18 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
     const reset = () => {
       gliding = false;
       window.clearTimeout(glideTimer);
+      snapping = false;
+      snapThrough = false;
+      window.clearTimeout(snapTimer);
+      snapArm(false);
       hold(false);
       // (The hint too: scrub starts it again where it applies.)
       ghostOn = false;
       ghostPrev = null;
       window.clearTimeout(ghostTimer);
       ghostTimer = 0;
+      if (parked) finger = false;
+      parked = false;
       inside = false;
       client = null;
       prev = null;
@@ -1307,6 +1371,119 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
         document.removeEventListener("focusin", onHoldFocus);
       }
     };
+    // The sketch page (SNAP_*): a touch screen with the drawing opened in this visit (kept, or the arrow's
+    // glide still running: test, 2 Dec, the owner's "it takes 3-4 scrolls" was swipes during that glide's
+    // slow last second, the drawing already whole to the eye, held), this chapter shown, the page at or
+    // above the pin's end (the drawing pinned at the top; on a phone the statement band still rising
+    // under it).
+    const snapZone = () => {
+      if (!wrap || snapping || !opened.current || !holdHere()) return false;
+      const { dist } = pinned();
+      return dist > 0 && window.scrollY <= wrap.getBoundingClientRect().top + window.scrollY + dist + 2;
+    };
+    // Where the glide lands: the next section's top a little under the site's header (SNAP_BELOW_BAR; on a
+    // phone the statement band, which the pin pulls up over the opener's end; without one, the opener's
+    // end), within the page.
+    const snapTarget = () => {
+      if (!wrap) return null;
+      const next = bandAfter(wrap);
+      const at = next ? next.getBoundingClientRect().top : wrap.getBoundingClientRect().bottom;
+      const bar = document.querySelector("header")?.getBoundingClientRect().height ?? 0;
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      return Math.round(Math.min(max, at + window.scrollY - bar - SNAP_BELOW_BAR * window.innerHeight));
+    };
+    const snapIdle = () => {
+      window.clearTimeout(snapTimer);
+      snapTimer = window.setTimeout(() => {
+        if (!snapping) return;
+        snapping = false;
+        snapThrough = false;
+        scrub();
+      }, GLIDE_IDLE_MS);
+    };
+    // Glides on to the next section, held as the arrow's glide is (a finger, a wheel or a key cannot cut it
+    // short); false where there is nowhere further to go. From within the arrow's glide it takes over (the
+    // drawing floods on with the scroll to the pin's end: snapThrough).
+    const snap = () => {
+      const y = snapTarget();
+      if (y === null || y <= window.scrollY + 4) return false;
+      snapThrough = gliding;
+      if (gliding) {
+        gliding = false;
+        window.clearTimeout(glideTimer);
+      }
+      const seconds = SNAP_S + (SNAP_PER_SCREEN_S * (y - window.scrollY)) / window.innerHeight;
+      if (!smoothScrollTo(y, seconds)) window.scrollTo({ top: y, behavior: "smooth" });
+      snapping = true;
+      snapY = y;
+      snapArm(false);
+      hold(true);
+      snapIdle();
+      return true;
+    };
+    // A finger on the sketch page: until its way is read its moves are held here, unseen by the page's
+    // finger scrolling (SmoothScroll, which starts afresh from where the finger is once let go); up the
+    // page (the finger moving up) it glides on once it has gone SNAP_SWIPE_PX, any other way it is let go. Not a pinch, a zoomed view,
+    // nor a touch on the menu, a dialog or a panel over the page (freeTouch).
+    const onSnapStart = (e: TouchEvent) => {
+      const t = e.touches[0];
+      snapTouch = e.touches.length === 1 && t && !freeTouch(e.target) ? { id: t.identifier, x: t.clientX, y: t.clientY } : null;
+    };
+    const onSnapMove = (e: TouchEvent) => {
+      const s = snapTouch;
+      if (!s) return;
+      const t = e.touches[0];
+      if (!e.cancelable || e.touches.length !== 1 || t.identifier !== s.id || (window.visualViewport?.scale ?? 1) > 1.01) {
+        snapTouch = null;
+        return;
+      }
+      const dx = t.clientX - s.x;
+      const dy = t.clientY - s.y;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < SNAP_DECIDE_PX) {
+        e.preventDefault();
+        return;
+      }
+      if (!(dy < 0 && -dy >= Math.abs(dx))) {
+        snapTouch = null;
+        return;
+      }
+      // Down the page: held still until it is a real swipe.
+      if (-dy < SNAP_SWIPE_PX) {
+        e.preventDefault();
+        return;
+      }
+      snapTouch = null;
+      if (snap()) e.preventDefault();
+    };
+    // A wheel or trackpad down (an iPad with one), and the keys that scroll down.
+    const onSnapWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || !e.cancelable || e.deltaY <= 0 || Math.abs(e.deltaX) > e.deltaY || freeTouch(e.target)) return;
+      if (snap()) e.preventDefault();
+    };
+    const onSnapKey = (e: KeyboardEvent) => {
+      if (!SNAP_KEYS.has(e.key) || e.altKey || e.ctrlKey || e.metaKey || (e.key === " " && e.shiftKey)) return;
+      const t = e.target;
+      if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(t.tagName))) return;
+      if (freeTouch(t)) return;
+      if (snap()) e.preventDefault();
+    };
+    // Listened to only on the sketch page (scrub), as the hold's are while it holds.
+    const snapArm = (on: boolean) => {
+      if (on === snapArmed) return;
+      snapArmed = on;
+      if (on) {
+        document.addEventListener("touchstart", onSnapStart, { passive: true });
+        document.addEventListener("touchmove", onSnapMove, { passive: false });
+        document.addEventListener("wheel", onSnapWheel, { passive: false });
+        document.addEventListener("keydown", onSnapKey);
+      } else {
+        document.removeEventListener("touchstart", onSnapStart);
+        document.removeEventListener("touchmove", onSnapMove);
+        document.removeEventListener("wheel", onSnapWheel);
+        document.removeEventListener("keydown", onSnapKey);
+        snapTouch = null;
+      }
+    };
 
     // The pointer is followed on the whole document and checked against the frame's rect, so
     // the water also follows it where the header lies over the photo (the header takes the
@@ -1314,6 +1491,13 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
     // not working in the upper part?"). A hidden chapter's frame has no rect.
     const onMove = (e: PointerEvent) => {
       if (e.pointerType !== "mouse") return;
+      // (A mouse after a finger's circle left on the photo: the mouse's trail, from here.)
+      if (parked) {
+        parked = false;
+        finger = false;
+        prev = null;
+        head = null;
+      }
       lastPointer = { x: e.clientX, y: e.clientY };
       const r = frame.getBoundingClientRect();
       const over = r.width > 0 && e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom;
@@ -1353,6 +1537,13 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
     // The finger's last reported place, and the page's scroll then.
     let touchAt: { x: number; y: number; sx: number; sy: number } | null = null;
     const fingerTo = (x: number, y: number) => {
+      // A new touch after a circle was left: the trail starts afresh under it (no stroke from the old
+      // place), and the old circle fades as a moving pointer's does.
+      if (parked) {
+        parked = false;
+        prev = null;
+        head = null;
+      }
       finger = true;
       lastPointer = { x, y };
       const r = frame.getBoundingClientRect();
@@ -1370,9 +1561,21 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
       client = { x, y };
       if (state !== "open") run();
     };
-    const fingerUp = () => {
+    // The finger lifted (or its touch was cancelled: iOS's long press on the picture): on the photo, one
+    // finger (not a pinch), its circle stays where it stopped (park, PARK_REST_S); anywhere else it goes.
+    const fingerUp = (park = false) => {
       touchAt = null;
-      if (!finger) return;
+      if (!finger || parked) return;
+      // (Touch screens only: a touchscreen laptop's finger leaves as before.)
+      if (park && touchOpen && inside && client && state === "photo" && canOpenNow()) {
+        parked = true;
+        parkT = 0;
+        // (The trail's glide lands on the finger's last place.)
+        touched.current = true;
+        ghostCheck();
+        run();
+        return;
+      }
       finger = false;
       onLeave();
       lastPointer = null;
@@ -1391,11 +1594,12 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
         }
       }
       const n = e.touches.length;
+      const wasPinch = pinch;
       if (n > 1) pinch = true;
       else if (n === 0) pinch = false;
       const t = e.touches[0];
       if (n !== 1 || pinch || !t) {
-        fingerUp();
+        fingerUp(n === 0 && !wasPinch);
         return;
       }
       touchAt = { x: t.clientX, y: t.clientY, sx: window.scrollX, sy: window.scrollY };
@@ -1418,7 +1622,8 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
     const arrowAt = (x: number, y: number) => {
       const hint = frame.querySelector<HTMLElement>("[data-mc-hint]");
       const button = hint?.querySelector<HTMLElement>("button");
-      if (!hint || !button || hint.dataset.away === "true") return null;
+      // (Not on the sketch page, where the arrow is hidden: data-mc-kept, ScrollHint.)
+      if (!hint || !button || hint.dataset.away === "true" || frame.hasAttribute("data-mc-kept")) return null;
       for (const el of [hint.querySelector("p"), button]) {
         const r = el?.getBoundingClientRect();
         if (r && r.width > 0 && x >= r.left - 12 && x <= r.right + 12 && y >= r.top - 12 && y <= r.bottom + 12) return button;
@@ -1529,6 +1734,9 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
       unfollow();
       disposed = true;
       hold(false);
+      snapArm(false);
+      window.clearTimeout(snapTimer);
+      frame.removeAttribute("data-mc-kept");
       window.clearTimeout(glideTimer);
       window.clearTimeout(ghostTimer);
       transitionWatch?.disconnect();
