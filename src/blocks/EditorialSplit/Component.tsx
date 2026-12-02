@@ -115,6 +115,16 @@ const TABLET_FIT_WRAP = '[@media(min-width:768px)_and_(orientation:portrait)]:h-
 const TABLET_FIT_PHOTO =
   '[@media(min-width:768px)_and_(orientation:portrait)]:!h-auto [@media(min-width:768px)_and_(orientation:portrait)]:!shrink [@media(min-width:768px)_and_(orientation:portrait)]:basis-[60svh] [@media(min-width:768px)_and_(orientation:portrait)]:max-h-[60svh] [@media(min-width:768px)_and_(orientation:portrait)]:min-h-[40svh]'
 
+/** Portrait tablets (768 up, portrait: the stacked layout), cream panels
+ *  only (evenTextGap), the same treatment as the phones above: the panel
+ *  hugs its photo + text, and the letters sit in one even gap, var(--tg)
+ *  (set on the section), under the photo and above whatever follows. Before,
+ *  the text had 32px above it but 32px + two 3vw section paddings (+ the next
+ *  heading's line box) below, about 39 vs 120 ink px at 820 wide. */
+// Written out in full (no `${}`): Tailwind only builds classes it can read
+// whole in the source.
+const TABLET_TEXT_GAP = '[@media(min-width:768px)_and_(orientation:portrait)]:!flex-none [@media(min-width:768px)_and_(orientation:portrait)]:!pt-[var(--tg)] [@media(min-width:768px)_and_(orientation:portrait)]:!pb-[calc(var(--tg)-2px)]'
+
 const resolveLinkHref = (
   link: EditorialSplitBlockProps['ctaLink'] | undefined | null,
 ): string | null => {
@@ -395,6 +405,12 @@ export const EditorialSplitBlock: React.FC<
         // Phones (<768), cream panels (evenTextGap): the panel hugs its
         // photo + text, so the text sits in an even 48px gap (PHONE_TEXT_GAP).
         evenTextGap && '[@media(max-width:767px)]:[@media_not_all_and_(min-width:640px)_and_(orientation:landscape)_and_(min-height:480px)]:!min-h-0',
+        // Portrait tablets, cream panels: the same even gap (TABLET_TEXT_GAP),
+        // 64px. The rules below mirror the phone ones one for one, except
+        // that a page intro after the panel keeps its own even spacing.
+        evenTextGap && 'even-text-gap [--tg:64px] [@media(min-width:768px)_and_(orientation:portrait)]:!min-h-0 [@media(min-width:768px)_and_(orientation:portrait)]:[&+section:not(.section-intro)]:!pt-0 [@media(min-width:768px)_and_(orientation:portrait)]:[&+section:not(.editorial-split):not(.section-intro):not(:has(img))]:!-mt-[6px]',
+        band && '[@media(min-width:768px)_and_(orientation:portrait)]:!pb-0 [@media(min-width:768px)_and_(orientation:portrait)]:[.editorial-split+&]:!pt-0',
+        headingOverImage && '[@media(min-width:768px)_and_(orientation:portrait)]:[.editorial-split+&]:!-mt-[6px]',
         // `editorial-split` names the block (no styles of its own). A band's
         // 3vw padding would add to that gap on phones: none below the text,
         // and none above the photo when another panel ends right above it.
@@ -428,6 +444,7 @@ export const EditorialSplitBlock: React.FC<
           band ? '' : fifty ? 'sbs:min-h-svh' : 'min-h-svh',
           !band && !fifty && TABLET_FIT_WRAP,
           evenTextGap && '[@media(max-width:767px)]:[@media_not_all_and_(min-width:640px)_and_(orientation:landscape)_and_(min-height:480px)]:!min-h-0',
+          evenTextGap && '[@media(min-width:768px)_and_(orientation:portrait)]:!min-h-0',
         )}
       >
         {/* Image column — height matches section, width = height × image
@@ -592,6 +609,7 @@ export const EditorialSplitBlock: React.FC<
                 ? 'flex-1 flex flex-col px-8 md:px-16 sbs:!px-[6.77vw] py-8 sbs:py-20'
                 : 'flex-1 flex flex-col px-8 md:px-16 sbs:!px-24 py-8 sbs:py-20',
             evenTextGap && PHONE_TEXT_GAP,
+            evenTextGap && TABLET_TEXT_GAP,
             // Mobile: always left-aligned. Desktop: alignment depends
             // on whether the image sits on the left or right of the
             // editorial split.
@@ -655,6 +673,9 @@ export const EditorialSplitBlock: React.FC<
               // letters, not the line box, sit 48px under the photo.
               evenTextGap &&
                 '[@media(max-width:767px)]:[@media_not_all_and_(min-width:640px)_and_(orientation:landscape)_and_(min-height:480px)]:[&>:first-child:not(img)]:!-mt-[6px] [@media(max-width:767px)]:[@media_not_all_and_(min-width:640px)_and_(orientation:landscape)_and_(min-height:480px)]:[&>.editorial-display:first-child]:!-mt-[4px]',
+              // Portrait tablets: the same, measured at the tablet type sizes.
+              evenTextGap &&
+                '[@media(min-width:768px)_and_(orientation:portrait)]:!my-0 [@media(min-width:768px)_and_(orientation:portrait)]:[&>*:last-child]:!mb-0 [@media(min-width:768px)_and_(orientation:portrait)]:[&>:first-child:not(img)]:!-mt-[6px]',
             )}
           >
             {/* Mobile-only icon — sits directly above the eyebrow.

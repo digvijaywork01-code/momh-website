@@ -143,6 +143,11 @@ export const SectionIntroBlock: React.FC<
   // here on the same windows (the query matches ImageBanner's overlay).
   const restBelow = phoneOnly && richTextHasText(bodyBelowBanner)
   const keepBelow = restBelow || !!ctaLabel || !!cta2Label
+  // Portrait tablets: every intro with text of its own that shows there (not
+  // the appointment page's, not a phone-only one the banner replaces) sits in
+  // the even 64px gap.
+  const tabletEven =
+    !appointmentPage && (!phoneOnly || keepBelow) && (showHeadline || richTextHasText(body) || restBelow)
   // Running text right under the opening photo: the rest of a title that
   // sits on the photo on every screen (introOnBannerPhone, introOnHero), or a
   // block with no eyebrow or heading. On screens it gets the same space above
@@ -246,6 +251,45 @@ export const SectionIntroBlock: React.FC<
         underPhoto &&
           '[@media_screen_and_(max-width:767px)]:[&:has(+.lotus-divider)]:!pb-8 [@media_screen_and_(max-width:767px)]:[&+.lotus-divider]:!mt-[max(0px,var(--divider-mt))]',
         underPhoto && sameBgNextClass[bg],
+        // Portrait tablets (768 up, portrait), the standard intro (including
+        // the one under the opening photo): 64px of empty space above and
+        // below the letters, the site's one tablet text gap (cream panels and
+        // the Book page use it too). Lines of text leave 7px of their line box
+        // above and below the letters, so 57px of padding. No 40vh floor (its
+        // centring added space on one side only), the next block adds no top
+        // padding of its own when it has no background, or white or ivory
+        // (a band's 3vw, the photo slider's 64px; any other colour keeps its
+        // padding inside that colour) and the
+        // block before drops its bottom padding (only one with no background).
+        // After a cream panel (`even-text-gap`: its text already ends 62px
+        // above its edge):
+        // no padding, 5px up. After the photo slider, the slider keeps 53px
+        // below its caption, so the caption's letters sit 64px above this
+        // intro's own background (measured on its first slide; shorter
+        // captions leave a little more). With a lotus divider between them (the
+        // craft page adds one on phones and tablets), 64px either side of the
+        // lotus instead, and the divider also shows on the 1024px-wide
+        // upright iPad (its own 'mobile' setting stops below 1024).
+        // A large display title that opens
+        // the intro moves up the 8px more its line box leaves above the
+        // letters than body text does (56px title: 15px; 18px body: 7px).
+        // `[&&]` doubles the class so these beat the under-photo 112px rules.
+        // A buttons-only row keeps its old spacing (it has no text to even).
+        // `section-intro` names the block for the panel's own rules.
+        'section-intro',
+        tabletEven &&
+          "[@media(min-width:768px)_and_(orientation:portrait)]:[section:not([class*='bg-']):has(+&)]:!pb-0 [@media(min-width:768px)_and_(orientation:portrait)]:!min-h-0 [@media(min-width:768px)_and_(orientation:portrait)]:[&>div>.editorial-display:first-child]:!-mt-[8px] [@media(min-width:768px)_and_(orientation:portrait)]:[&&]:!pt-[57px] [@media(min-width:768px)_and_(orientation:portrait)]:[&&]:!pb-[57px] [@media(min-width:768px)_and_(orientation:portrait)]:[.even-text-gap+&&]:!pt-0 [@media(min-width:768px)_and_(orientation:portrait)]:[.even-text-gap+&&]:!-mt-[5px] [@media(min-width:768px)_and_(orientation:portrait)]:[section.process-carousel.process-carousel:has(+&)]:!pb-[53px] [@media(min-width:768px)_and_(orientation:portrait)]:[section.process-carousel.process-carousel:has(+.lotus-divider+&)]:!pb-[53px] [@media(min-width:1024px)_and_(orientation:portrait)]:[.lotus-divider.lotus-divider:has(+&)]:!flex [@media(min-width:768px)_and_(orientation:portrait)]:[.lotus-divider.lotus-divider:has(+&)]:!mt-0 [@media(min-width:768px)_and_(orientation:portrait)]:[.lotus-divider.lotus-divider:has(+&)]:!pb-[64px] [@media(min-width:768px)_and_(orientation:portrait)]:[.lotus-divider.lotus-divider:has(+&.bg-white)]:!pb-0 [@media(min-width:768px)_and_(orientation:portrait)]:[.lotus-divider+&&.bg-white]:!pt-[57px] [@media(min-width:768px)_and_(orientation:portrait)]:[&+*]:!mt-0 [@media(min-width:768px)_and_(orientation:portrait)]:[&+section:not([class*='bg-'])]:!pt-0 [@media(min-width:768px)_and_(orientation:portrait)]:[&+section.bg-white]:!pt-0 [@media(min-width:768px)_and_(orientation:portrait)]:[&+section.bg-ivory]:!pt-0",
+        // iPads held sideways (touch screens 1024px and wider in landscape; a
+        // laptop or desktop, with a mouse, is unchanged): the same 64px. The
+        // cream panels sit beside their photos there, so a panel before the
+        // intro just drops its bottom padding, and the craft divider shows.
+        tabletEven &&
+          "[@media(min-width:1024px)_and_(orientation:landscape)_and_(hover:none)]:[section:not([class*='bg-']):has(+&)]:!pb-0 [@media(min-width:1024px)_and_(orientation:landscape)_and_(hover:none)]:!min-h-0 [@media(min-width:1024px)_and_(orientation:landscape)_and_(hover:none)]:[&>div>.editorial-display:first-child]:!-mt-[8px] [@media(min-width:1024px)_and_(orientation:landscape)_and_(hover:none)]:[&&]:!pt-[57px] [@media(min-width:1024px)_and_(orientation:landscape)_and_(hover:none)]:[&&]:!pb-[57px] [@media(min-width:1024px)_and_(orientation:landscape)_and_(hover:none)]:[.editorial-split.editorial-split:has(+&)]:!pb-0 [@media(min-width:1024px)_and_(orientation:landscape)_and_(hover:none)]:[section.process-carousel.process-carousel:has(+&)]:!pb-[53px] [@media(min-width:1024px)_and_(orientation:landscape)_and_(hover:none)]:[section.process-carousel.process-carousel:has(+.lotus-divider+&)]:!pb-[53px] [@media(min-width:1024px)_and_(orientation:landscape)_and_(hover:none)]:[.lotus-divider.lotus-divider:has(+&)]:!flex [@media(min-width:1024px)_and_(orientation:landscape)_and_(hover:none)]:[.lotus-divider.lotus-divider:has(+&)]:!mt-0 [@media(min-width:1024px)_and_(orientation:landscape)_and_(hover:none)]:[.lotus-divider.lotus-divider:has(+&)]:!pb-[64px] [@media(min-width:1024px)_and_(orientation:landscape)_and_(hover:none)]:[.lotus-divider.lotus-divider:has(+&.bg-white)]:!pb-0 [@media(min-width:1024px)_and_(orientation:landscape)_and_(hover:none)]:[.lotus-divider+&&.bg-white]:!pt-[57px] [@media(min-width:1024px)_and_(orientation:landscape)_and_(hover:none)]:[&+*]:!mt-0 [@media(min-width:1024px)_and_(orientation:landscape)_and_(hover:none)]:[&+section:not([class*='bg-'])]:!pt-0 [@media(min-width:1024px)_and_(orientation:landscape)_and_(hover:none)]:[&+section.bg-white]:!pt-0 [@media(min-width:1024px)_and_(orientation:landscape)_and_(hover:none)]:[&+section.bg-ivory]:!pt-0",
+        // Phones: a white intro straight after a lotus divider starts the
+        // divider's own 43px below its art (no 40vh floor, no top padding of
+        // its own beyond the title's line box).
+        tabletEven &&
+          "[@media_screen_and_(max-width:767px)]:[.lotus-divider.lotus-divider:has(+&.bg-white)]:!pb-0 [@media_screen_and_(max-width:767px)]:[.lotus-divider+&&.bg-white]:!min-h-0 [@media_screen_and_(max-width:767px)]:[.lotus-divider+&&.bg-white]:!pt-[33px]",
         bgClass[bg],
         // The bottom padding scales with the PDF (48px at 1920, as
         // tightBottom gives today) so the gap to the form does too.
