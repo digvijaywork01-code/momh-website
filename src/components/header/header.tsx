@@ -113,7 +113,22 @@ const NAV_LINKS: NavItem[] = [
   },
   { label: 'Museum Guidelines', href: '/museum-guidelines' },
   { label: 'Craft Your Jewellery', href: '/craft-your-jewellery' },
+  // The Colour's Story (/colours-story), last (user, 28 Nov).
+  { label: "Colour's Story", href: '/colours-story' },
 ]
+
+/** The desktop bar's link spacing, five links since the Colour's Story was added last (28 Nov).
+ *  From about 1117px wide the bar is as it was with four links: 48px between links (24px from 768
+ *  to 1023, with 14px text). The fifth link needs about 30px more at 1024 and about 60px more at
+ *  768 than those leave, so only in narrower windows the gaps close gradually, keeping at least
+ *  about 60px between the logo and the first link, and the logo never shrinks:
+ *   - 1024 to 1117: 24px to 48px, (100vw - 925px) / 4;
+ *   - 865 to 1023: 16px to 24px (24px from 965);
+ *   - 768 to 865: 16px, and the link text 12px to 14px (NAV_TEXT_NARROW; its 20px line stays). */
+const NAV_GAP =
+  'gap-[clamp(24px,calc((100vw_-_925px)/4),48px)] [@media(max-width:1023.98px)]:gap-[clamp(16px,calc(16px_+_(100vw_-_865px)*0.08),24px)]'
+const NAV_TEXT_NARROW =
+  '[@media(max-width:1023.98px)]:text-[clamp(12px,calc(12px_+_(100vw_-_768px)*2/97),14px)] [@media(max-width:1023.98px)]:leading-5'
 
 /** DOM id of a dropdown panel, linking it to its trigger's aria-controls. */
 const panelId = (label: string) => `nav-panel-${label.toLowerCase().replace(/\W+/g, '-')}`
@@ -884,7 +899,7 @@ export const Header = () => {
               `pointer-events-none` while minimized so the hidden links
               don't intercept clicks on the underlying section. */}
           <nav
-            className={`flex flex-row gap-[48px] [@media(max-width:1023.98px)]:gap-6 items-center min-w-0 flex-shrink relative transition-all duration-500 ease-out ${
+            className={`flex flex-row ${NAV_GAP} items-center min-w-0 flex-shrink relative transition-all duration-500 ease-out ${
               isExpanded
                 ? 'opacity-100 translate-y-0 pointer-events-auto'
                 : 'opacity-0 -translate-y-2 pointer-events-none'
@@ -913,7 +928,7 @@ export const Header = () => {
                     onKeyDown={onTriggerKeyDown(link.label)}
                     aria-expanded={openMenu === link.label}
                     aria-controls={panelId(link.label)}
-                    className="relative whitespace-nowrap text-base [@media(max-width:1023.98px)]:text-sm text-black hover:text-red-600 transition-colors flex items-center gap-1.5"
+                    className={`relative whitespace-nowrap text-base ${NAV_TEXT_NARROW} text-black hover:text-red-600 transition-colors flex items-center gap-1.5`}
                   >
                     {link.label}
                     <ChevronDownIcon
@@ -946,7 +961,7 @@ export const Header = () => {
                   // is always black against the white panel, with a red
                   // hover. The open panel's own trigger carries the red
                   // underline, so siblings stay at full strength (Cartier).
-                  className="whitespace-nowrap text-base [@media(max-width:1023.98px)]:text-sm text-black hover:text-red-600 transition-all duration-300"
+                  className={`whitespace-nowrap text-base ${NAV_TEXT_NARROW} text-black hover:text-red-600 transition-all duration-300`}
                 >
                   {link.label}
                 </Link>

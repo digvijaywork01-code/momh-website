@@ -1,0 +1,110 @@
+{
+  "set": "colours-story",
+  "note": "The Colour's Story page photos (/colours-story), moved from sunitashekhawat.com on 27 Nov 2026 unchanged (no embedded metadata). Uploaded by scripts/page-content/upload-media.mts with SET=colours-story; used by colours-story.json as __MEDIA:<file>__.",
+  "files": [
+    {
+      "file": "meenakari-colours-ground-desktop-v1.jpg",
+      "alt": "Dark charcoal plaster wall",
+      "width": 2880,
+      "height": 2160,
+      "bytes": 198294,
+      "sha256": "786a1d4eef645922824686ba5a1eff012114e58db312bd006b97b7ea2b78789b"
+    },
+    {
+      "file": "meenakari-colours-ivory-plaque-v2.jpg",
+      "alt": "Ivory (Safedi) enamel plaque with a gold rim",
+      "width": 900,
+      "height": 900,
+      "bytes": 54126,
+      "sha256": "fa65f5d49ffb4a612cd4881101aea52be6ef1e4be486fe3da264bfab073ea643"
+    },
+    {
+      "file": "meenakari-colours-red-plaque-v2.jpg",
+      "alt": "Red (Koon-e-Kabouter) enamel plaque with a gold rim",
+      "width": 900,
+      "height": 900,
+      "bytes": 145453,
+      "sha256": "ca4edb94e5c82cc5ab6dc8884dee152e19528a9d8fa01a82a6e5aa72fc63e5ef"
+    },
+    {
+      "file": "meenakari-colours-red-sketch-v7.jpg",
+      "alt": "Pencil drawing of the Koon-e-Kabouter necklace, on pale paper",
+      "width": 2000,
+      "height": 1125,
+      "bytes": 262491,
+      "sha256": "0fc763754acbae1671219e3c58b1b7360c1af7c487b5b64fae855d27b43be451"
+    },
+    {
+      "file": "meenakari-colours-red-finished-v6.jpg",
+      "alt": "Koon-e-Kabouter red enamel necklace with polki and pearl drops, on warm beige stone",
+      "width": 2000,
+      "height": 1125,
+      "bytes": 449970,
+      "sha256": "495ca65413a281b8199f5b4df8c26878ee13ae459d0f42f1a2d2af4d4efb3e40"
+    },
+    {
+      "file": "meenakari-colours-red-finished-phone-v1.jpg",
+      "alt": "Koon-e-Kabouter red enamel necklace with polki and pearl drops, on pale stone",
+      "width": 941,
+      "height": 1672,
+      "bytes": 308136,
+      "sha256": "01f38d7e49bd996591838db3e21c307108ef1fa0c2a35f26ccd4875368c792d0"
+    },
+    {
+      "file": "meenakari-colours-red-sketch-phone-v1.jpg",
+      "alt": "Pencil drawing of the Koon-e-Kabouter necklace, on pale paper",
+      "width": 941,
+      "height": 1672,
+      "bytes": 293835,
+      "sha256": "b206671cf89c0a663b7a0d8edb23e3b7fe87aee638065917ec7e06ccdfc42db9"
+    },
+    {
+      "file": "meenakari-colours-red-bleed-v1.jpg",
+      "alt": "Model in an ivory sari embroidered with red roses, wearing the red enamel and polki necklace",
+      "width": 2880,
+      "height": 2160,
+      "bytes": 473566,
+      "sha256": "fd225411ffa7a638ecd2c973773a687c0b9e3888759b2bb137af829a1867b3ac"
+    },
+    {
+      "file": "meenakari-colours-red-portrait-v1.jpg",
+      "alt": "Red enamel and polki necklace worn with an ivory sari embroidered with red roses",
+      "width": 1839,
+      "height": 2759,
+      "bytes": 398892,
+      "sha256": "a7817c50ce6958c6357db17403d07aa44ea01e3da3a699846c79469e42ef6c60"
+    },
+    {
+      "file": "meenakari-colours-red-square-v1.jpg",
+      "alt": "Close-up of the red enamel and polki necklace with pearl drops",
+      "width": 1490,
+      "height": 1490,
+      "bytes": 281022,
+      "sha256": "f495ef55964d3f0dcf111824223d7a95ae540be30125e4e9cb193184f763acb8"
+    },
+    {
+      "file": "meenakari-colours-red-large-v1.jpg",
+      "alt": "Model in an ivory sari with red rose embroidery, wearing the red enamel necklace and earrings",
+      "width": 2566,
+      "height": 2880,
+      "bytes": 704066,
+      "sha256": "67760668f26c57320063a0215a1627b34226e9a261ccdfa6087a8bce6d002322"
+    },
+    {
+      "file": "meenakari-colours-emerald-plaque-v2.jpg",
+      "alt": "Emerald (Kachnar ke patti) enamel plaque with a gold rim",
+      "width": 900,
+      "height": 900,
+      "bytes": 208995,
+      "sha256": "16a77b8174d6de888cbcfdf452b3c21acde204e8ce6ad0729a5eda6ad1e1a744"
+    },
+    {
+      "file": "meenakari-colours-powder-blue-plaque-v2.jpg",
+      "alt": "Powder blue (Ferozi) enamel plaque with a gold rim",
+      "width": 900,
+      "height": 900,
+      "bytes": 82807,
+      "sha256": "fdc03edbaf62326d635dcae694ddbb7f0325e52eb561d1a90b5c295fc15c2b8f"
+    }
+  ]
+}
