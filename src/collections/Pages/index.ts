@@ -31,6 +31,7 @@ import { TextSection } from '../../blocks/TextSection/config'
 import { PressGrid } from '../../blocks/PressGrid/config'
 import { SiteMap } from '../../blocks/SiteMap/config'
 import { ReviewCarousel } from '../../blocks/ReviewCarousel/config'
+import { MeenakariColoursBlock } from '../../blocks/MeenakariColours/config'
 import { hero } from '@/heros/config'
 import { slugField } from '@/fields/slug'
 import { populatePublishedAt } from '../../hooks/populatePublishedAt'
@@ -129,6 +130,7 @@ export const Pages: CollectionConfig<'pages'> = {
                 PressGrid,
                 SiteMap,
                 ReviewCarousel,
+                MeenakariColoursBlock,
                 CallToAction,
                 Content,
                 MediaBlock,

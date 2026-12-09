@@ -225,6 +225,7 @@ export interface Page {
     | PressGridBlock
     | SiteMapBlock
     | ReviewCarouselBlock
+    | MeenakariColoursBlock
     | CallToActionBlock
     | ContentBlock
     | MediaBlock
@@ -315,7 +316,6 @@ export interface Media {
     };
     [k: string]: unknown;
   } | null;
-  _objectKey?: string | null;
   updatedAt: string;
   createdAt: string;
   url?: string | null;
@@ -2043,6 +2043,125 @@ export interface ReviewCarouselBlock {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "MeenakariColoursBlock".
+ */
+export interface MeenakariColoursBlock {
+  /**
+   * The page H1. Under 8 words. Put this block first on the Colour's Story page (slug colours-story).
+   */
+  heading: string;
+  /**
+   * Plaster without plaques, landscape, at least 2880 px wide. Used at every width until a 390 design says otherwise (D7).
+   */
+  groundDesktop?: (number | null) | Media;
+  /**
+   * Not used. Leave empty. The page opens on the hero alone.
+   */
+  defaultAnchor?: string | null;
+  motes?: boolean | null;
+  /**
+   * Exactly four rows, always in this order by anchor: ivory, koon-e-kabouter, emerald, powder-blue (checked on save). Each row is one plaque and its place also sets the click transition, so rows cannot be added, deleted or dragged. A colour that is not ready keeps its row with Live off.
+   */
+  chapters?:
+    | {
+        /**
+         * The colour's own name, e.g. "Koon-e-Kabouter". Plaque link name and hidden chapter heading; also shown under the plaque on hover and focus (place and type pending D12). Rendered with lang="hi-Latn".
+         */
+        localName?: string | null;
+        /**
+         * What it means, e.g. "Pigeon’s red". Added to the plaque's link name.
+         */
+        englishName?: string | null;
+        /**
+         * The part after #, e.g. koon-e-kabouter. Lowercase, digits, hyphens. Never change it after launch.
+         */
+        anchor: string;
+        /**
+         * Off: the chapter is not rendered and can be saved half-finished.
+         */
+        live?: boolean | null;
+        /**
+         * Where the hexes come from, e.g. "a2.png, red ground".
+         */
+        designRef?: string | null;
+        /**
+         * The chapter ground from section B down, as measured. Red chapter: #961720.
+         */
+        backgroundHex?: string | null;
+        /**
+         * All chapter lettering and the footer lockup, as measured. Red chapter: #FFFFFF. Must reach 4.5:1 on the ground.
+         */
+        inkHex?: string | null;
+        /**
+         * Optional. Hover glow around the plaque; the alpha pair sets its strength. Values wait on the designer (D9). Empty: no glow.
+         */
+        glowHex?: string | null;
+        /**
+         * Optional. Not used at the moment: the click transition uses fixed gemstone colours. Value waits on the designer (D9).
+         */
+        washHex?: string | null;
+        /**
+         * A straight square, cut along the plaque's outer gold rim so the rim runs along all four edges with no background in the corners (about 900 x 900; shown at 232 x 232 on desktop). c14 is not usable: its left rim is cut.
+         */
+        plaqueImage?: (number | null) | Media;
+        /**
+         * Optional drawing of the piece by the designer (a3 for red). The chapter's photo-to-drawing effect needs it: the opener pins and the drawing comes in with the scroll, on phones too, and on laptops and desktops it also shows through the finished image where the pointer moves. Without it none of this runs, and Sketch Phone does not show either. With a drawing and no Finished Phone, phones show the finished image at the screen's height and cut off its sides; add Finished Phone to avoid that. Same pixel size as the finished image (checked on save) and registered with it, so it shows in place (check with a 50% overlay before upload).
+         */
+        sketchImage?: (number | null) | Media;
+        /**
+         * The finished piece on plaster (a4). Any landscape picture from 4:3 to 21:9. It fills the screen's height, so on a window narrower than the picture's shape both sides are cut: keep the jewellery away from the outer edges. Same pixel size as the sketch when there is one (size only, not registration).
+         */
+        finishedImage?: (number | null) | Media;
+        /**
+         * Optional. The finished piece for phones, upright (about 9:16, e.g. 941 x 1672; width / height from 0.5 to 0.6, checked on save), with plain plaster above and below the jewellery. Phones show it across the whole screen in place of the finished image; tablets, laptops and desktops keep the finished image.
+         */
+        finishedPhone?: (number | null) | Media;
+        /**
+         * Optional. The drawing for phones: the same pixel size as the phone finished image (checked on save) and registered with it. On phones it floods in over the phone finished image as the page scrolls. Before the chapter goes live: it needs Finished Phone and Sketch Image, and a chapter with both of those needs it.
+         */
+        sketchPhone?: (number | null) | Media;
+        /**
+         * B. Full-width worn photo, 4:3, in the designer's crop. The page adds the fade into the ground.
+         */
+        bleedImage?: (number | null) | Media;
+        /**
+         * B. One line over the fade, e.g. "Koon-e-Kabouter, set alight." Type it in sentence case; the page sets the capitals.
+         */
+        bleedLine?: string | null;
+        /**
+         * C. Portrait on the left, 2:3 (c10).
+         */
+        portraitImage?: (number | null) | Media;
+        /**
+         * C. Beside the portrait, at most two lines. Press Enter at the break: "A garden," then "fired in red."
+         */
+        pairLine?: string | null;
+        /**
+         * C. Square close-up, lower right, 1:1 (c11).
+         */
+        squareImage?: (number | null) | Media;
+        /**
+         * D. Large portrait, about 8:9 (c12).
+         */
+        largeImage?: (number | null) | Media;
+        /**
+         * D. One line under the large portrait, e.g. "Pigeon’s red, in a garden of polki."
+         */
+        closingLine?: string | null;
+        /**
+         * Photographer, model, outfit.
+         */
+        credits?: string | null;
+        rightsCleared?: boolean | null;
+        id?: string | null;
+      }[]
+    | null;
+  id?: string | null;
+  blockName?: string | null;
+  blockType: 'meenakariColours';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "CallToActionBlock".
  */
 export interface CallToActionBlock {
@@ -2568,6 +2687,7 @@ export interface PagesSelect<T extends boolean = true> {
         pressGrid?: T | PressGridBlockSelect<T>;
         siteMap?: T | SiteMapBlockSelect<T>;
         reviewCarousel?: T | ReviewCarouselBlockSelect<T>;
+        meenakariColours?: T | MeenakariColoursBlockSelect<T>;
         cta?: T | CallToActionBlockSelect<T>;
         content?: T | ContentBlockSelect<T>;
         mediaBlock?: T | MediaBlockSelect<T>;
@@ -3154,6 +3274,46 @@ export interface ReviewCarouselBlockSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "MeenakariColoursBlock_select".
+ */
+export interface MeenakariColoursBlockSelect<T extends boolean = true> {
+  heading?: T;
+  groundDesktop?: T;
+  defaultAnchor?: T;
+  motes?: T;
+  chapters?:
+    | T
+    | {
+        localName?: T;
+        englishName?: T;
+        anchor?: T;
+        live?: T;
+        designRef?: T;
+        backgroundHex?: T;
+        inkHex?: T;
+        glowHex?: T;
+        washHex?: T;
+        plaqueImage?: T;
+        sketchImage?: T;
+        finishedImage?: T;
+        finishedPhone?: T;
+        sketchPhone?: T;
+        bleedImage?: T;
+        bleedLine?: T;
+        portraitImage?: T;
+        pairLine?: T;
+        squareImage?: T;
+        largeImage?: T;
+        closingLine?: T;
+        credits?: T;
+        rightsCleared?: T;
+        id?: T;
+      };
+  id?: T;
+  blockName?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "CallToActionBlock_select".
  */
 export interface CallToActionBlockSelect<T extends boolean = true> {
@@ -3274,7 +3434,6 @@ export interface PostsSelect<T extends boolean = true> {
 export interface MediaSelect<T extends boolean = true> {
   alt?: T;
   caption?: T;
-  _objectKey?: T;
   updatedAt?: T;
   createdAt?: T;
   url?: T;

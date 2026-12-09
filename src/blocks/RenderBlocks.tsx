@@ -34,6 +34,7 @@ import { DividerBlock } from '@/blocks/Divider/Component'
 import { PressGridBlock } from '@/blocks/PressGrid/Component'
 import { SiteMapBlock } from '@/blocks/SiteMap/Component'
 import { ReviewCarouselBlock } from '@/blocks/ReviewCarousel/Component'
+import { MeenakariColoursFromFields } from '@/blocks/MeenakariColours/Component'
 
 const blockComponents = {
   archive: ArchiveBlock,
@@ -66,6 +67,7 @@ const blockComponents = {
   pressGrid: PressGridBlock,
   siteMap: SiteMapBlock,
   reviewCarousel: ReviewCarouselBlock,
+  meenakariColours: MeenakariColoursFromFields,
 }
 
 export const RenderBlocks: React.FC<{

@@ -175,7 +175,7 @@ type Entry = {
   bytes: number
   sha256: string
   abs: string
-  stored: number // the size Payload stores: the photo re-saved without its embedded metadata, on this machine
+  stored: number // the size Payload 3.48 stored: the photo re-saved without its embedded metadata, on this machine (3.94 may keep `bytes`, see samePhoto)
 }
 const entries: Entry[] = []
 const shippedNames: string[] = [] // every photo in media/*/manifest.json, whatever SET says
@@ -428,8 +428,12 @@ if (blobBase) {
   }
 }
 
-// Same photo = same type, pixel size and stored size; the alt text may differ.
-const samePhoto = (d: Doc, e: Entry) => d.mimeType === MIME_OF[e.file.split('.').pop()!] && d.width === e.width && d.height === e.height && d.filesize === e.stored
+// Same photo = same type, pixel size and stored size; the alt text may differ. The stored size is
+// the re-saved one (Payload 3.48 re-saved every upload, so records made before the 3.94 upgrade
+// hold that) or the file's own (3.94 keeps a photo that needs no change as it is: 28 Nov, the
+// Colour's Story photos were stored at their exact bytes).
+const samePhoto = (d: Doc, e: Entry) =>
+  d.mimeType === MIME_OF[e.file.split('.').pop()!] && d.width === e.width && d.height === e.height && (d.filesize === e.stored || d.filesize === e.bytes)
 const plan = async (e: Entry): Promise<{ state: 'add' | 'same'; note?: string; problem?: string }> => {
   const found = await findMedia({ filename: { equals: e.file } })
   if (found.length > 1) return { state: 'same', problem: `${e.file}: ${found.length} media records already have this name` }

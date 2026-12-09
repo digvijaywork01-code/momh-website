@@ -22,6 +22,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     '/founders-vision',
     '/art-and-craftsmanship',
     '/architecture',
+    '/colours-story',
     '/craft-your-jewellery',
     '/museum-guidelines',
     '/personal-consultation',
