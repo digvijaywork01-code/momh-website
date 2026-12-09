@@ -352,7 +352,9 @@ export const ProcessCarouselBlock: React.FC<ProcessCarouselBlockProps> = ({
       // keeps the step label + body from bumping into adjacent blocks.
       // The same 24px under the text at every width (was 64px, and 80px
       // on lg+), so the slider sits close to the next section.
-      className="w-full pt-16 pb-6 lg:pt-20"
+      // `process-carousel` names the block (no styles of its own) for the
+      // page intro that follows it on portrait tablets.
+      className="process-carousel w-full pt-16 pb-6 lg:pt-20"
       data-theme={dark ? 'dark' : 'light'}
       {...(noScrollAnim ? {} : { 'data-snap-section': true })}
       aria-label="Process"

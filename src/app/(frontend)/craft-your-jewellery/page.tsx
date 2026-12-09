@@ -43,10 +43,31 @@ export default async function CraftYourJewelleryPage() {
     notFound()
   }
 
+  // Phones and tablets (under 1024px): the gold lotus divider between the
+  // photo slider and the intro that follows it, as between sections elsewhere
+  // (the Divider block's own 'mobile' setting, so desktop is unchanged). Added
+  // here rather than in the page's content so it ships with the code; skipped
+  // if an editor has already put a divider there.
+  type Block = NonNullable<PageType['layout']>[number]
+  const blocks = (layout as Block[]).flatMap((block, i, all): Block[] =>
+    block.blockType === 'processCarousel' && all[i + 1] && all[i + 1].blockType !== 'divider'
+      ? [
+          block,
+          {
+            blockType: 'divider',
+            id: `${block.id ?? 'process'}-divider`,
+            showOn: 'mobile',
+            desktopSpacing: 'large',
+            mobileSpacing: 'large',
+          } as Block,
+        ]
+      : [block],
+  )
+
   // As on /about: on phones too the title and its first sentence sit on the
   // haveli photo (centred at its bottom), and on laptops and desktops the
   // photo fills exactly the first screen.
-  return <RenderBlocks blocks={layout} introOnBannerPhone bannerFillsScreen />
+  return <RenderBlocks blocks={blocks} introOnBannerPhone bannerFillsScreen />
 }
 
 export const dynamic = 'force-static'
