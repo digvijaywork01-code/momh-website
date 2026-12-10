@@ -201,11 +201,12 @@ const SOON_TEXT =
   "block pl-[0.22em] text-center font-[family-name:var(--font-sans)] font-semibold [font-synthesis:weight] [-webkit-text-stroke:0.3px_currentColor] " +
   // One colour on every enamel (owner, 10 Dec: "keep one text colour either white or black", then
   // "Black is not looking on green choose white text", then "Add black border and white text"): the
-  // palette's cream, each letter outlined in its charcoal, 1 px all round (eight hard shadows, which
-  // every browser draws outside the letter; a text stroke would eat into it). Without the outline the
-  // words do not show on the ivory (checked 10 Dec, 1440 at 2x).
+  // palette's cream, each letter outlined in its charcoal, 0.5 px all round (eight hard shadows, which
+  // every browser draws outside the letter; a text stroke would eat into it). Halved from 1 px (owner,
+  // 10 Dec: "Reduce the weight of black border"). Without the outline the words do not show on the
+  // ivory (checked 10 Dec, 1440 at 2x).
   "text-[length:max(9px,calc(16*var(--mc-r)))] uppercase leading-[1.25] tracking-[0.22em] text-[#F7F4EF] [text-wrap:balance] " +
-  "[text-shadow:-1px_-1px_0_#1E1E1E,0_-1px_0_#1E1E1E,1px_-1px_0_#1E1E1E,1px_0_0_#1E1E1E,1px_1px_0_#1E1E1E,0_1px_0_#1E1E1E,-1px_1px_0_#1E1E1E,-1px_0_0_#1E1E1E]";
+  "[text-shadow:-0.5px_-0.5px_0_#1E1E1E,0_-0.5px_0_#1E1E1E,0.5px_-0.5px_0_#1E1E1E,0.5px_0_0_#1E1E1E,0.5px_0.5px_0_#1E1E1E,0_0.5px_0_#1E1E1E,-0.5px_0.5px_0_#1E1E1E,-0.5px_0_0_#1E1E1E]";
 
 export default function PlaqueLink({ plaque: c, width, linked, current = false, phoneSizes = PHONE_PLAQUE_SIZES, tabletSizes }: Props) {
   const live = linked && c.anchor !== null;
