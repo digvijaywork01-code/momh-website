@@ -30,4 +30,6 @@ export const COPY = {
   scrollToDiscover: "Scroll to discover",
   /** The same on a phone or an iPad, where the arrow is what opens the drawing (owner, 1 Dec). */
   clickToDiscover: "Click to discover",
+  /** On a plaque whose chapter is not live yet (owner, 10 Dec: "not designed yet"), PlaqueLink. */
+  comingSoon: "Coming soon",
 } as const;

@@ -3,6 +3,7 @@ import SlotImage from "./SlotImage";
 import type { PlaqueVM } from "./toViewModel";
 import { GLOW_ON, NAMES_ON, PHONE_PLAQUE_SIZES, sizesFor } from "./layout1440";
 import PlaqueBloom from "./PlaqueBloom";
+import { COPY } from "./copy";
 
 /*
  * One plaque. The link box IS the plaque box (its <li> sets the measured size), so the
@@ -44,7 +45,11 @@ import PlaqueBloom from "./PlaqueBloom";
  * A plaque whose chapter is not live (no anchor) is drawn the same and shows the same
  * hover effects, but is not a link: an <a role="link" aria-disabled="true"> without href,
  * so it is not in the tab order, does nothing on click, and a screen reader names it as
- * unavailable.
+ * unavailable. Under the pointer, or a finger's press on a phone or an iPad, "Coming soon" shows
+ * across its face, at every size and in every row (SOON; owner, 10 Dec: "on other plaque write coming
+ * soon as they were not designed yet", then "show coming soon on hover"), and the pointer shows the
+ * hand over it as over the live plaque (owner, 10 Dec). Unlike the live plaque it does not lift or
+ * grow on a hover or a press (LIFT_STILL; owner, 10 Dec).
  */
 
 type Props = {
@@ -112,6 +117,12 @@ const LIFT_LIVE =
   "group-focus-visible:outline group-focus-visible:outline-2 group-focus-visible:outline-offset-4 group-focus-visible:outline-[var(--ring)] " +
   "group-data-[mc-press=on]:[transition-duration:600ms] group-data-[mc-press=off]:[transition-duration:800ms] " +
   "group-data-[mc-press=on]:-translate-y-[calc(12*var(--mc-r))] group-data-[mc-press=on]:scale-[1.06]";
+// A plaque whose chapter is not live yet does not move on a hover or a press (owner, 10 Dec: "The border
+// is still moving on hover above and bottom"): no lift and no growth, so its rim stays put; the colour pool,
+// the shadow, the brightening, the gloss, its names and the dimming of the others are as on the live one.
+const LIFT_STILL =
+  `${LIFT} ${DIM} transition-[filter] [transition-duration:1800ms] [@media(hover:hover)]:group-hover:[transition-duration:600ms] ${HOVER_EASE} ` +
+  "group-data-[mc-press=on]:[transition-duration:600ms] group-data-[mc-press=off]:[transition-duration:800ms]";
 // The bloom: a canvas pool of the colour behind the plaque (PlaqueBloom), under every art.
 // For the pointer's hover, laptops and desktops only (DESKTOP_QUERY; user, 23 and 24 Oct: no hover
 // effect on phones and iPads). Elsewhere (phones, iPads: owner, 1 Dec) the box is shown only while a
@@ -177,8 +188,34 @@ const TOUCH =
   "[@media(hover:none)]:[-webkit-touch-callout:none] [@media(hover:none)]:select-none [@media(hover:none)]:[-webkit-tap-highlight-color:transparent] " +
   "[@media(hover:none)]:[-webkit-user-drag:none] [@media(hover:none)]:[&_img]:[-webkit-user-drag:none]";
 const LINK = `group relative block size-full rounded-none outline-none ${TOUCH}`;
-// Not live: no pointer cursor and no ring (it cannot take focus); the hover and press looks only.
-const INERT = `relative block size-full cursor-default ${TOUCH}`;
+// Not live: no ring (it cannot take focus); the hover and press looks only. The pointer shows the
+// hand over it, as over the live plaque (owner, 10 Dec: "on plaque hover make the pointer as cursor").
+const INERT = `relative block size-full cursor-pointer ${TOUCH}`;
+
+// "Coming soon" on a plaque whose chapter is not live yet: the words alone, centred on the enamel,
+// in the names' face and spacing, no band behind them (owner, 10 Dec: "remove bg and just show text").
+// It stays still while the plaque lifts and grows under it (soonEl). Sized in the row's
+// design px like the names: 16 at 1440, never under 9 px; on the phone row's small plaques it wraps to
+// two lines (balanced). aria-hidden: the plaque's own name already says it.
+// Shown on hover only (owner, 10 Dec: "show coming soon on hover"), fading in and out with the names'
+// timing; on a phone or an iPad, while a finger presses the plaque (the press is the hover look there).
+// Above the plaque (z-[1]) and its names, centred on it; the plaque does not move (LIFT_STILL), so
+// neither do the words.
+const SOON =
+  "pointer-events-none absolute inset-x-[7%] top-1/2 z-[2] flex -translate-y-1/2 items-center justify-center " +
+  `opacity-0 transition-opacity [transition-duration:1000ms] [@media(hover:hover)]:group-hover:[transition-duration:600ms] ${HOVER_EASE} ` +
+  "[@media(hover:hover)]:group-hover:opacity-100 " +
+  "group-data-[mc-press=on]:[transition-duration:600ms] group-data-[mc-press=off]:[transition-duration:800ms] group-data-[mc-press=on]:opacity-100";
+const SOON_TEXT =
+  "block pl-[0.22em] text-center font-[family-name:var(--font-sans)] font-semibold [font-synthesis:weight] [-webkit-text-stroke:0.3px_currentColor] " +
+  // One colour on every enamel (owner, 10 Dec: "keep one text colour either white or black", then
+  // "Black is not looking on green choose white text", then "Add black border and white text"): the
+  // palette's cream, each letter outlined in its charcoal, 0.5 px all round (eight hard shadows, which
+  // every browser draws outside the letter; a text stroke would eat into it). Halved from 1 px (owner,
+  // 10 Dec: "Reduce the weight of black border"). Without the outline the words do not show on the
+  // ivory (checked 10 Dec, 1440 at 2x).
+  "text-[length:max(9px,calc(16*var(--mc-r)))] uppercase leading-[1.25] tracking-[0.22em] text-[#F7F4EF] [text-wrap:balance] " +
+  "[text-shadow:-0.5px_-0.5px_0_#1E1E1E,0_-0.5px_0_#1E1E1E,0.5px_-0.5px_0_#1E1E1E,0.5px_0_0_#1E1E1E,0.5px_0.5px_0_#1E1E1E,0_0.5px_0_#1E1E1E,-0.5px_0.5px_0_#1E1E1E,-0.5px_0_0_#1E1E1E]";
 
 export default function PlaqueLink({ plaque: c, width, linked, current = false, phoneSizes = PHONE_PLAQUE_SIZES, tabletSizes }: Props) {
   const live = linked && c.anchor !== null;
@@ -186,6 +223,8 @@ export default function PlaqueLink({ plaque: c, width, linked, current = false, 
   // one set (user, 23 Oct); only a live plaque is a link, can take focus and opens a page.
   const hoverable = linked && (live || c.glow !== "");
   const glow = GLOW_ON && hoverable && c.glow !== "";
+  // Its chapter is not live yet: "Coming soon" on it, linked row or not.
+  const soon = c.anchor === null;
   const art = (
     <span data-plaque-box className={BOX}>
       {c.plaque && (
@@ -200,6 +239,13 @@ export default function PlaqueLink({ plaque: c, width, linked, current = false, 
       {hoverable && <span aria-hidden="true" className={GLOSS} />}
     </span>
   );
+  // Outside the plaque's wrapper, so the words never take its filters (owner, 10 Dec: "Dont add any
+  // effect on the border as the border is moving with the bg colour effect"): they only fade in and out.
+  const soonEl = soon ? (
+    <span aria-hidden="true" data-plaque-soon className={SOON}>
+      <span className={SOON_TEXT}>{COPY.comingSoon}</span>
+    </span>
+  ) : null;
   const shadow = <span aria-hidden="true" className={SHADOW} />;
   // The colour light cast on the ground below the plaque (needs the colour's glowHex).
   const spill = c.glow ? (
@@ -224,7 +270,7 @@ export default function PlaqueLink({ plaque: c, width, linked, current = false, 
           <PlaqueBloom colour={c.glow} seed={c.slot + 1} />
         </span>
       )}
-      <span className={LIFT_LIVE}>{art}</span>
+      <span className={live ? LIFT_LIVE : LIFT_STILL}>{art}</span>
       {NAMES_ON && (
         <span aria-hidden="true" className={NAME}>
           <span lang="hi-Latn" className={NAME_LOCAL}>
@@ -258,7 +304,9 @@ export default function PlaqueLink({ plaque: c, width, linked, current = false, 
         data-glow={c.glow ? c.glow.slice(0, 7) : undefined}
         className={`${INERT} group`}
       >
-        <span className="sr-only">{name}</span>
+        <span className="sr-only">
+          {name}, {COPY.comingSoon.toLowerCase()}
+        </span>
         {hoverable ? (
           effects
         ) : (
@@ -268,6 +316,7 @@ export default function PlaqueLink({ plaque: c, width, linked, current = false, 
             <span className={LIFT}>{art}</span>
           </>
         )}
+        {soonEl}
       </a>
     );
   }
