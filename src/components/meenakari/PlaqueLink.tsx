@@ -187,16 +187,21 @@ const INERT = `relative block size-full cursor-pointer ${TOUCH}`;
 
 // "Coming soon" on a plaque whose chapter is not live yet: the words alone, centred on the enamel,
 // in the names' face and spacing, no band behind them (owner, 10 Dec: "remove bg and just show text").
-// It sits in the plaque's own box, so it lifts, dims and settles with the plaque. Sized in the row's
+// It stays still while the plaque lifts and grows under it (soonEl). Sized in the row's
 // design px like the names: 16 at 1440, never under 9 px; on the phone row's small plaques it wraps to
 // two lines (balanced). aria-hidden: the plaque's own name already says it.
 // Shown on hover only (owner, 10 Dec: "show coming soon on hover"), fading in and out with the names'
 // timing; on a phone or an iPad, while a finger presses the plaque (the press is the hover look there).
+// Above the lifted plaque (z-[1]) and its names. Its own position, not a transform it shares with the
+// plaque: SOON_LIFTED holds it at the lifted plaque's centre (LIFT_LIVE raises the plaque 12 design px
+// and scales it about its centre), SOON_FLAT at the centre of a plaque that does not lift.
 const SOON =
-  "pointer-events-none absolute inset-x-[7%] top-1/2 z-[1] flex -translate-y-1/2 items-center justify-center " +
+  "pointer-events-none absolute inset-x-[7%] top-1/2 z-[2] flex items-center justify-center " +
   `opacity-0 transition-opacity [transition-duration:1000ms] [@media(hover:hover)]:group-hover:[transition-duration:600ms] ${HOVER_EASE} ` +
   "[@media(hover:hover)]:group-hover:opacity-100 " +
   "group-data-[mc-press=on]:[transition-duration:600ms] group-data-[mc-press=off]:[transition-duration:800ms] group-data-[mc-press=on]:opacity-100";
+const SOON_LIFTED = "[transform:translateY(calc(-50%_-_12*var(--mc-r)))]";
+const SOON_FLAT = "-translate-y-1/2";
 const SOON_TEXT =
   "block pl-[0.22em] text-center font-[family-name:var(--font-sans)] font-semibold [font-synthesis:weight] [-webkit-text-stroke:0.3px_currentColor] " +
   // One colour on every enamel (owner, 10 Dec: "keep one text colour either white or black", then
@@ -228,13 +233,17 @@ export default function PlaqueLink({ plaque: c, width, linked, current = false, 
         />
       )}
       {hoverable && <span aria-hidden="true" className={GLOSS} />}
-      {soon && (
-        <span aria-hidden="true" data-plaque-soon className={SOON}>
-          <span className={SOON_TEXT}>{COPY.comingSoon}</span>
-        </span>
-      )}
     </span>
   );
+  // Outside the lifting wrapper, so the words never lift, grow or dim with the plaque (owner, 10 Dec:
+  // "Dont add any effect on the border as the border is moving with the bg colour effect", answered
+  // "Text stays still"). They sit, still, at the centre of the plaque as a hover or a press lifts it
+  // (SOON_LIFTED), so they are centred whenever they show, and only fade in and out.
+  const soonEl = soon ? (
+    <span aria-hidden="true" data-plaque-soon className={`${SOON} ${hoverable ? SOON_LIFTED : SOON_FLAT}`}>
+      <span className={SOON_TEXT}>{COPY.comingSoon}</span>
+    </span>
+  ) : null;
   const shadow = <span aria-hidden="true" className={SHADOW} />;
   // The colour light cast on the ground below the plaque (needs the colour's glowHex).
   const spill = c.glow ? (
@@ -305,6 +314,7 @@ export default function PlaqueLink({ plaque: c, width, linked, current = false, 
             <span className={LIFT}>{art}</span>
           </>
         )}
+        {soonEl}
       </a>
     );
   }
