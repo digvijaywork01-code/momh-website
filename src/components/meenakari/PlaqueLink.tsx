@@ -48,7 +48,8 @@ import { COPY } from "./copy";
  * unavailable. Under the pointer, or a finger's press on a phone or an iPad, "Coming soon" shows
  * across its face, at every size and in every row (SOON; owner, 10 Dec: "on other plaque write coming
  * soon as they were not designed yet", then "show coming soon on hover"), and the pointer shows the
- * hand over it as over the live plaque (owner, 10 Dec).
+ * hand over it as over the live plaque (owner, 10 Dec). Unlike the live plaque it does not lift or
+ * grow on a hover or a press (LIFT_STILL; owner, 10 Dec).
  */
 
 type Props = {
@@ -116,6 +117,12 @@ const LIFT_LIVE =
   "group-focus-visible:outline group-focus-visible:outline-2 group-focus-visible:outline-offset-4 group-focus-visible:outline-[var(--ring)] " +
   "group-data-[mc-press=on]:[transition-duration:600ms] group-data-[mc-press=off]:[transition-duration:800ms] " +
   "group-data-[mc-press=on]:-translate-y-[calc(12*var(--mc-r))] group-data-[mc-press=on]:scale-[1.06]";
+// A plaque whose chapter is not live yet does not move on a hover or a press (owner, 10 Dec: "The border
+// is still moving on hover above and bottom"): no lift and no growth, so its rim stays put; the colour pool,
+// the shadow, the brightening, the gloss, its names and the dimming of the others are as on the live one.
+const LIFT_STILL =
+  `${LIFT} ${DIM} transition-[filter] [transition-duration:1800ms] [@media(hover:hover)]:group-hover:[transition-duration:600ms] ${HOVER_EASE} ` +
+  "group-data-[mc-press=on]:[transition-duration:600ms] group-data-[mc-press=off]:[transition-duration:800ms]";
 // The bloom: a canvas pool of the colour behind the plaque (PlaqueBloom), under every art.
 // For the pointer's hover, laptops and desktops only (DESKTOP_QUERY; user, 23 and 24 Oct: no hover
 // effect on phones and iPads). Elsewhere (phones, iPads: owner, 1 Dec) the box is shown only while a
@@ -192,16 +199,13 @@ const INERT = `relative block size-full cursor-pointer ${TOUCH}`;
 // two lines (balanced). aria-hidden: the plaque's own name already says it.
 // Shown on hover only (owner, 10 Dec: "show coming soon on hover"), fading in and out with the names'
 // timing; on a phone or an iPad, while a finger presses the plaque (the press is the hover look there).
-// Above the lifted plaque (z-[1]) and its names. Its own position, not a transform it shares with the
-// plaque: SOON_LIFTED holds it at the lifted plaque's centre (LIFT_LIVE raises the plaque 12 design px
-// and scales it about its centre), SOON_FLAT at the centre of a plaque that does not lift.
+// Above the plaque (z-[1]) and its names, centred on it; the plaque does not move (LIFT_STILL), so
+// neither do the words.
 const SOON =
-  "pointer-events-none absolute inset-x-[7%] top-1/2 z-[2] flex items-center justify-center " +
+  "pointer-events-none absolute inset-x-[7%] top-1/2 z-[2] flex -translate-y-1/2 items-center justify-center " +
   `opacity-0 transition-opacity [transition-duration:1000ms] [@media(hover:hover)]:group-hover:[transition-duration:600ms] ${HOVER_EASE} ` +
   "[@media(hover:hover)]:group-hover:opacity-100 " +
   "group-data-[mc-press=on]:[transition-duration:600ms] group-data-[mc-press=off]:[transition-duration:800ms] group-data-[mc-press=on]:opacity-100";
-const SOON_LIFTED = "[transform:translateY(calc(-50%_-_12*var(--mc-r)))]";
-const SOON_FLAT = "-translate-y-1/2";
 const SOON_TEXT =
   "block pl-[0.22em] text-center font-[family-name:var(--font-sans)] font-semibold [font-synthesis:weight] [-webkit-text-stroke:0.3px_currentColor] " +
   // One colour on every enamel (owner, 10 Dec: "keep one text colour either white or black", then
@@ -235,12 +239,10 @@ export default function PlaqueLink({ plaque: c, width, linked, current = false, 
       {hoverable && <span aria-hidden="true" className={GLOSS} />}
     </span>
   );
-  // Outside the lifting wrapper, so the words never lift, grow or dim with the plaque (owner, 10 Dec:
-  // "Dont add any effect on the border as the border is moving with the bg colour effect", answered
-  // "Text stays still"). They sit, still, at the centre of the plaque as a hover or a press lifts it
-  // (SOON_LIFTED), so they are centred whenever they show, and only fade in and out.
+  // Outside the plaque's wrapper, so the words never take its filters (owner, 10 Dec: "Dont add any
+  // effect on the border as the border is moving with the bg colour effect"): they only fade in and out.
   const soonEl = soon ? (
-    <span aria-hidden="true" data-plaque-soon className={`${SOON} ${hoverable ? SOON_LIFTED : SOON_FLAT}`}>
+    <span aria-hidden="true" data-plaque-soon className={SOON}>
       <span className={SOON_TEXT}>{COPY.comingSoon}</span>
     </span>
   ) : null;
@@ -268,7 +270,7 @@ export default function PlaqueLink({ plaque: c, width, linked, current = false, 
           <PlaqueBloom colour={c.glow} seed={c.slot + 1} />
         </span>
       )}
-      <span className={LIFT_LIVE}>{art}</span>
+      <span className={live ? LIFT_LIVE : LIFT_STILL}>{art}</span>
       {NAMES_ON && (
         <span aria-hidden="true" className={NAME}>
           <span lang="hi-Latn" className={NAME_LOCAL}>
