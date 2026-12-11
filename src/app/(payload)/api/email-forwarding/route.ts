@@ -99,6 +99,8 @@ const formatFieldName = (fieldName: string): string => {
     purpose: 'Purpose of Visit',
     visitdate: 'Preferred Date',
     'visit date': 'Preferred Date',
+    timeslot: 'Preferred Time Slot',
+    'time slot': 'Preferred Time Slot',
     location: 'Preferred Location',
     recaptchatoken: 'Verification Token',
     referenceimage: 'Reference Image',
@@ -219,7 +221,19 @@ const generateOwnerEmailHTML = (
   const fieldRows = visibleFields
     .map((field, idx) => {
       const label = escapeHtml(formatFieldName(field.field))
-      const rawValue = field.value == null ? '' : String(field.value)
+      const storedValue = field.value == null ? '' : String(field.value)
+      // The visit date is stored as YYYY-MM-DD; the team reads it written
+      // out, e.g. "Tuesday, 15 December 2026".
+      const rawValue =
+        field.field === 'visitDate' && /^\d{4}-\d{2}-\d{2}$/.test(storedValue)
+          ? new Date(`${storedValue}T00:00:00Z`).toLocaleDateString('en-GB', {
+              timeZone: 'UTC',
+              weekday: 'long',
+              day: 'numeric',
+              month: 'long',
+              year: 'numeric',
+            })
+          : storedValue
       const shown = display[field.field]
       const linkHtml = (href: string, text: string) =>
         `<a href="${escapeHtml(href)}" style="color:${BRAND.red};">${text}</a> (link works for 7 days)`

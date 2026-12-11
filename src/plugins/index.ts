@@ -22,7 +22,14 @@ import {
 } from '@/utilities/formGuards'
 import { UPLOAD_KEY_RE } from '@/utilities/uploadRules'
 import { isEmailTooLong, isValidEmail } from '@/utilities/emailFormat'
-import { FORM_FIELD_NAMES, FORM_IDS, FORM_REQUIRED_FIELDS, maxLengthOf } from '@/utilities/formIds'
+import {
+  FORM_FIELD_NAMES,
+  FORM_IDS,
+  FORM_REQUIRED_FIELDS,
+  isValidTimeSlot,
+  isValidVisitDate,
+  maxLengthOf,
+} from '@/utilities/formIds'
 import { RANDOM_FIELDS_TO_REFUSE, randomLookingFields } from '@/utilities/randomText'
 import { clientIp, withinRateLimit } from '@/utilities/rateLimit'
 import { verifyRecaptcha } from '@/utilities/recaptcha'
@@ -259,6 +266,23 @@ export const plugins: Plugin[] = [
                 req.payload.logger.warn({
                   msg: 'Form spam blocked: compulsory answer empty',
                   fields: missing,
+                })
+                throw new APIError('Submission rejected.', 400, null, true)
+              }
+            }
+
+            // Book An Appointment: a date or a time slot, when sent, is one
+            // the form offers (a real date from today to 90 days ahead; a
+            // listed one-hour slot). An empty one is left to the rule above.
+            if (formIdOf(data.form) === FORM_IDS.appointment) {
+              const visitDate = answers.find((a) => a.field === 'visitDate')?.value
+              const timeSlot = answers.find((a) => a.field === 'timeSlot')?.value
+              if (
+                (visitDate && !isValidVisitDate(visitDate)) ||
+                (timeSlot && !isValidTimeSlot(timeSlot))
+              ) {
+                req.payload.logger.warn({
+                  msg: 'Form spam blocked: visit date or time slot not offered',
                 })
                 throw new APIError('Submission rejected.', 400, null, true)
               }
