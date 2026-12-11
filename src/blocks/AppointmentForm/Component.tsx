@@ -30,14 +30,23 @@
  * shared `/thank-you` page (configurable via `successRedirect`).
  */
 
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 
 import type { AppointmentFormBlock as AppointmentFormBlockProps } from '@/payload-types'
 
 import { cn } from '@/utilities/ui'
-import { APPOINTMENT_FIELD_NAMES, FORM_IDS, maxLengthOf } from '@/utilities/formIds'
+import {
+  APPOINTMENT_FIELD_NAMES,
+  APPOINTMENT_MAX_DAYS_AHEAD,
+  APPOINTMENT_TIME_SLOTS,
+  FORM_IDS,
+  indiaDate,
+  isValidTimeSlot,
+  isValidVisitDate,
+  maxLengthOf,
+} from '@/utilities/formIds'
 import {
   HONEYPOT_STYLE,
   INIT_ERROR,
@@ -99,6 +108,8 @@ const MESSAGES: Record<FieldName, string> = {
   country: 'Please enter your country.',
   occupation: 'Please enter your occupation.',
   groupSize: 'Please enter your group size.',
+  visitDate: 'Please choose your preferred date.',
+  timeSlot: 'Please choose your preferred time slot.',
   hearAboutUs: 'Please tell us how you heard about the Museum.',
   queriesComments: 'Please enter your queries or comments.',
 }
@@ -125,6 +136,31 @@ const inputClass =
  *  textareas turn block so no inline descender gap sits under them. */
 const textInputClass = cn(inputClass, 'lg:h-[max(2.75rem,3.229vw)]')
 const textareaClass = cn(inputClass, 'lg:block lg:h-[max(7.5rem,9.01vw)]')
+
+/** The two boxes added after the PDF: the "Preferred Date" date box and the
+ *  "Preferred Time Slot" list. Their own classes, so no other box changes.
+ *  Below lg the date box is given the 50px height of a text box (a date
+ *  box is shorter when empty on an iPhone and 2px taller in Chrome); at lg+
+ *  it takes the shared height. Its text sits on the left on an iPhone. */
+const dateInputClass = cn(textInputClass, 'h-[3.125rem] appearance-none text-left')
+const selectClass = cn(textInputClass, 'appearance-none pr-10 cursor-pointer')
+
+const ChevronDown: React.FC = () => (
+  <svg
+    width="14"
+    height="14"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-warm-gray/70"
+    aria-hidden="true"
+  >
+    <polyline points="6 9 12 15 18 9" />
+  </svg>
+)
 
 const SectionHeader: React.FC<{ title: string }> = ({ title }) => (
   <h3
@@ -189,6 +225,15 @@ export const AppointmentFormBlock: React.FC<AppointmentFormBlockProps> = ({
   useEffect(() => {
     void loadRecaptcha()
   }, [])
+  // The date box offers tomorrow to 90 days ahead, by India's calendar.
+  // Set on the box after the page loads, so the server's copy and the
+  // browser's copy of the page never disagree around midnight.
+  const dateBox = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (!dateBox.current) return
+    dateBox.current.min = indiaDate(1)
+    dateBox.current.max = indiaDate(APPOINTMENT_MAX_DAYS_AHEAD)
+  }, [])
 
   const { href: faqHref, newTab: faqNewTab } = resolveFaqHref(faqLink)
   const redirectTarget = successRedirect || '/thank-you'
@@ -210,6 +255,13 @@ export const AppointmentFormBlock: React.FC<AppointmentFormBlockProps> = ({
     // here, under the email box. Same rule as the server (isValidEmail).
     const email = formValue(fd, 'email')
     if (email && !isValidEmail(email)) next.email = 'Please enter a valid email address.'
+    // A typed date outside the offered range (some browsers let one be
+    // typed past min and max). Same rule as the server.
+    const visitDate = formValue(fd, 'visitDate')
+    if (visitDate && !isValidVisitDate(visitDate))
+      next.visitDate = 'Please choose a date within the next 90 days.'
+    const timeSlot = formValue(fd, 'timeSlot')
+    if (timeSlot && !isValidTimeSlot(timeSlot)) next.timeSlot = MESSAGES.timeSlot
     setErrors(next)
     return Object.keys(next)
   }
@@ -376,6 +428,41 @@ export const AppointmentFormBlock: React.FC<AppointmentFormBlockProps> = ({
               className={textInputClass}
             />
             <FieldError message={errors.groupSize} />
+          </div>
+          <div>
+            <FieldLabel htmlFor="visitDate" label="Preferred Date" required />
+            <input
+              id="visitDate"
+              name="visitDate"
+              ref={dateBox}
+              type="date"
+              required
+              className={dateInputClass}
+            />
+            <FieldError message={errors.visitDate} />
+          </div>
+          <div>
+            <FieldLabel htmlFor="timeSlot" label="Preferred Time Slot" required />
+            <div className="relative">
+              <select
+                id="timeSlot"
+                name="timeSlot"
+                required
+                defaultValue=""
+                className={selectClass}
+              >
+                <option value="" disabled>
+                  Select an option
+                </option>
+                {APPOINTMENT_TIME_SLOTS.map((slot) => (
+                  <option key={slot} value={slot}>
+                    {slot}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown />
+            </div>
+            <FieldError message={errors.timeSlot} />
           </div>
         </div>
 

@@ -24,9 +24,58 @@ export const APPOINTMENT_FIELD_NAMES = [
   'country',
   'occupation',
   'groupSize',
+  'visitDate',
+  'timeSlot',
   'hearAboutUs',
   'queriesComments',
 ] as const
+
+/**
+ * Book An Appointment: the one-hour visit slots in the "Preferred Time
+ * Slot" list, within the Museum's hours (10:00 AM to 7:30 PM). The form
+ * shows exactly these and the spam hook accepts no other answer.
+ */
+export const APPOINTMENT_TIME_SLOTS = [
+  '10:00 AM to 11:00 AM',
+  '11:00 AM to 12:00 PM',
+  '12:00 PM to 1:00 PM',
+  '1:00 PM to 2:00 PM',
+  '2:00 PM to 3:00 PM',
+  '3:00 PM to 4:00 PM',
+  '4:00 PM to 5:00 PM',
+  '5:00 PM to 6:00 PM',
+  '6:00 PM to 7:00 PM',
+] as const
+
+/** Book An Appointment: how far ahead the "Preferred Date" may be, in days. */
+export const APPOINTMENT_MAX_DAYS_AHEAD = 90
+
+/**
+ * A calendar date in India (the Museum's time zone) as YYYY-MM-DD, the
+ * shape a date box sends: today plus `daysAhead` days.
+ */
+export const indiaDate = (daysAhead = 0, now: Date = new Date()): string => {
+  // India is UTC+5:30 all year, so shifting the clock gives India's date.
+  const shifted = new Date(now.getTime() + (5.5 * 60 + daysAhead * 24 * 60) * 60 * 1000)
+  return shifted.toISOString().slice(0, 10)
+}
+
+/**
+ * Is this "Preferred Date" a real calendar date from today (India) up to
+ * APPOINTMENT_MAX_DAYS_AHEAD days ahead? The form offers tomorrow onwards;
+ * today is still accepted so a form opened just before midnight is not
+ * refused. One extra day at the far end covers the same case.
+ */
+export const isValidVisitDate = (value: string, now: Date = new Date()): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const parsed = new Date(`${value}T00:00:00Z`)
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) return false
+  return value >= indiaDate(0, now) && value <= indiaDate(APPOINTMENT_MAX_DAYS_AHEAD + 1, now)
+}
+
+/** Is this "Preferred Time Slot" one of the listed slots? */
+export const isValidTimeSlot = (value: string): boolean =>
+  (APPOINTMENT_TIME_SLOTS as readonly string[]).includes(value)
 
 /** Personal Consultation: the fields before and after the optional upload. */
 export const CONSULTATION_FIELDS_BEFORE_IMAGE = [
@@ -52,8 +101,16 @@ export const CONSULTATION_FIELDS_AFTER_IMAGE = [
   'additionalNotes',
 ] as const
 
-/** Book An Appointment: every answer is compulsory. */
-export const APPOINTMENT_REQUIRED_FIELDS = APPOINTMENT_FIELD_NAMES
+/**
+ * Book An Appointment: the answers the server insists on. The form itself
+ * makes every box compulsory, the date and the time slot included. The
+ * server does not insist on those two, so a page opened before they were
+ * added can still send its enquiry; when they are sent, the spam hook
+ * checks them (isValidVisitDate, isValidTimeSlot).
+ */
+export const APPOINTMENT_REQUIRED_FIELDS = APPOINTMENT_FIELD_NAMES.filter(
+  (name) => name !== 'visitDate' && name !== 'timeSlot',
+)
 
 /** Personal Consultation: the compulsory answers (the starred boxes). */
 export const CONSULTATION_REQUIRED_FIELDS = [
@@ -90,6 +147,8 @@ export const FIELD_MAX_LENGTH: Readonly<Record<string, number>> = {
   country: 100,
   occupation: 100,
   groupSize: 30,
+  visitDate: 10,
+  timeSlot: 30,
   email: 254,
   phone: 30,
   creation: 100,
