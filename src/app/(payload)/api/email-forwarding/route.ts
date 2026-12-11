@@ -133,7 +133,7 @@ const generateCustomerEmailHTML = (firstName: string, lastName: string, formType
       : 'Enquiry Received'
 
   const body = isAppointment
-    ? `<p style="margin:0 0 18px;">Thank you for your interest in visiting the Museum of Meenakari Heritage. A member of our team will be in touch shortly to confirm your visit and share what to expect on the day.</p>
+    ? `<p style="margin:0 0 18px;">Thank you for your interest in visiting the Museum of Meenakari Heritage. A member of our team will be in touch within 24 to 48 hours to confirm your visit and share what to expect on the day.</p>
        <p style="margin:0 0 18px;">In the meantime, you can read more about the Museum, its architecture and current exhibits on our website.</p>
        <p style="margin:0;">Should you wish to reach us directly, our details are below.</p>`
     : isConsultation
