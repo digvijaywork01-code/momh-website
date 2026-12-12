@@ -62,8 +62,11 @@ const SECTION = "[container-type:inline-size] relative isolate w-full overflow-c
 // taller than the band needs is centred below the header.
 // The numbers below are literal in the classes (Tailwind only builds classes it finds
 // written out): 1440 design width, 170 the header band, 910 = 1080 - 170 the band below it.
+// (--mc-hero-h: in Safari on an iPhone, from iOS 26, the page shows under the floating bar down to the
+// screen's bottom edge, past 100svh, and the footer showed there; user, 12 Dec, video from an iPhone. There
+// the plaster is taller, page.tsx; the plaques and the title keep to the first 100svh, FRAME.)
 const STAGE =
-  "relative w-full min-h-[100svh] lg:[@media_not_all_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)]:h-[100svh] lg:[@media_not_all_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)]:[container-type:size] " +
+  "relative w-full min-h-[var(--mc-hero-h,100svh)] lg:[@media_not_all_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)]:h-[100svh] lg:[@media_not_all_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)]:[container-type:size] " +
   "lg:[@media_not_all_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)]:[--mc-hdr:clamp(170px,calc(100vw*170/1440),302.22px)] " +
   "lg:[@media_not_all_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)]:[--mc-u:min(calc(100cqw/1440),calc((100cqh-var(--mc-hdr))/910),calc(2560px/1440))]";
 // Parallax (HeroParallax): N design px at the pointer's edge is var(--mc-px) * -2N * --mc-u.
@@ -72,9 +75,10 @@ const LEAN_WALL =
 const LEAN_ROW =
   "[translate:calc(var(--mc-px,0)*-16*var(--mc-u))_calc(var(--mc-py,0)*-16*var(--mc-u))]";
 // The plaster is a texture, not jewellery: it covers the whole screen (cover), so no band of
-// plain colour shows beside or below the composition on any window shape.
+// plain colour shows beside or below the composition on any window shape. (--mc-ground-h: on an iPhone its
+// height is the same whether or not the browser's bar floats, page.tsx; what is past the screen is clipped.)
 const PLASTER =
-  "pointer-events-none absolute inset-0 z-0 block size-full object-cover " +
+  "pointer-events-none absolute inset-0 z-0 block h-[max(100%,var(--mc-ground-h,0px))] w-full object-cover " +
   `${LEAN_WALL} [scale:var(--mc-gs,1)]`;
 // Phones (user, 23 Oct: "make it like Cartier's mobile view, the gems placed vertically"):
 // the plaques in one vertical column centred in the space under the header, then the

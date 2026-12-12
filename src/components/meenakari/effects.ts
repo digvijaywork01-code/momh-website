@@ -65,16 +65,36 @@ export const INK_REVEAL = { duration: 1100, to: 1.5 } as const;
  * like ink on paper. --mc-ink runs from 0 to INK_REVEAL.to; each blob starts after its
  * delay and grows at its rate. Stops are % of each gradient's ray.
  */
-const blob = (shape: string, at: string, delay: number, rate: number, soft: number) => {
+type Blob = { rx?: number; ry?: number; x: number; y: number; delay: number; rate: number; soft: number };
+/** The blobs: radii (none: a circle) and centre as shares of the photo; also drawn by photoInk.ts. */
+export const INK_BLOBS: readonly Blob[] = [
+  { rx: 0.62, ry: 0.7, x: 0.28, y: 0.7, delay: 0, rate: 120, soft: 18 },
+  { rx: 0.7, ry: 0.55, x: 0.74, y: 0.32, delay: 0.12, rate: 118, soft: 20 },
+  { x: 0.5, y: 0.48, delay: 0.2, rate: 105, soft: 22 },
+  { rx: 0.45, ry: 0.6, x: 0.88, y: 0.82, delay: 0.32, rate: 160, soft: 24 },
+];
+const share = (v: number) => `${Math.round(v * 100)}%`;
+const blob = ({ rx, ry, x, y, delay, rate, soft }: Blob) => {
   const r = `max(0, var(--mc-ink) - ${delay}) * ${rate}%`;
-  return `radial-gradient(${shape} at ${at}, #000 calc(${r} - ${soft}%), #0000 calc(${r}))`;
+  const shape = rx && ry ? `ellipse ${share(rx)} ${share(ry)}` : "circle";
+  return `radial-gradient(${shape} at ${share(x)} ${share(y)}, #000 calc(${r} - ${soft}%), #0000 calc(${r}))`;
 };
-export const INK_MASK = [
-  blob("ellipse 62% 70%", "28% 70%", 0, 120, 18),
-  blob("ellipse 70% 55%", "74% 32%", 0.12, 118, 20),
-  blob("circle", "50% 48%", 0.2, 105, 22),
-  blob("ellipse 45% 60%", "88% 82%", 0.32, 160, 24),
-].join(", ");
+export const INK_MASK = INK_BLOBS.map(blob).join(", ");
+/**
+ * Photos on a touch screen (photoInk.ts; user, 12 Dec, on an iPhone: the photos "pop too fast and not
+ * smooth at all and also when scroll back they again show the effect i want that effect one side ie on
+ * scroll down"). Slower than a laptop's, and on with the finger: `duration` ms on a page at rest, sooner
+ * the faster the page moves (whole after `screens` of scroll down at most). `to`: the ink's spread at the
+ * end, just past the photo's last corner, so none of the time is spent once it is whole. It begins once the
+ * photo is `start` of its height, or `startPx` at most, up the screen, so the opening is seen and not spent
+ * at the screen's edge. Only on the way down: a photo stays open once it has opened, also scrolled back to, and
+ * closes only once it is below the screen again, unseen, for the next way down.
+ */
+export const INK_TOUCH = { duration: 2400, screens: 1.8, to: 1.12, start: 0.15, startPx: 60 } as const;
+/** How far under the window's bottom a thing may still show: behind Safari's floating bar on an iPhone, px. */
+export const UNDER_BAR = 140;
+/** On a touch screen a word's focus follows the scroll this far behind it, s, so a flick does not snap it in. */
+export const WORDS_LAG = 0.16;
 
 /**
  * Cartier's scroll reveals in a chapter (ChapterScrub; user, 26 Oct: "on scroll add effects just

@@ -72,13 +72,19 @@ const OPENER_FILL = "#c5b2a2";
 const FRAME =
   "[container-type:inline-size] relative w-full max-h-[100svh] landscape:h-[100svh] overflow-clip bg-[var(--mc-opener-fill)] " +
   "[html[data-header-links]_&]:landscape:sticky [html[data-header-links]_&]:landscape:top-0 " +
-  "[html[data-mc-phone-pin]_&]:h-[100lvh] [html[data-mc-phone-pin]_&]:max-h-none " +
+  "[html[data-mc-phone-pin]_&]:h-[calc(100lvh+var(--mc-under,0px))] [html[data-mc-phone-pin]_&]:max-h-none " +
   "[html[data-mc-phone-pin]_&]:sticky [html[data-mc-phone-pin]_&]:top-0";
 // (A pinned phone frame is the screen's height with the browser's bars hidden, 100lvh, and not
 // capped by the portrait max-h above: at 100svh, once the address bar slid away on the scroll the
 // screen was taller than the frame, and the chapter's red ground showed in a strip under it; user,
 // 1 Nov, on an Android phone. With the bar showing, the extra lies under it, unseen; ScrollHint
 // allows for it.)
+// (--mc-under: Safari on an iPhone, from iOS 26, floats its bar over the page and shows the page down to
+// the screen's own bottom edge, about 50px past 100lvh, so the red ground showed in a strip there (user,
+// 12 Dec, video from an iPhone). There the frame is this much taller (page.tsx sets it, iPhones only; 0
+// elsewhere): the plaster carries on under the bar. Everything in the frame is still laid out in its first
+// 100lvh (STAGE, ScrollHint), and the band rises over the extra too (ChapterStory's pull), so nothing
+// else moves.)
 // Cartier pins its opener for one screen of scroll while the drawing comes in (OpenerReveal):
 // the frame sticks over this spacer, only where the reveal runs (<html data-header-links>, set
 // before the first paint by headerLinks.ts and kept by OpenerReveal; laptops and desktops with
@@ -109,7 +115,7 @@ const EDGE =
 const EDGE_PX = 48;
 // Everything that arrives together (the bokeh discs stay put, over it), and inside it the
 // layer that leans with the pointer (OpenerParallax): the photo, its stone and the drawing.
-const STAGE = "absolute inset-0";
+const STAGE = "absolute inset-0 [html[data-mc-phone-pin]_&]:bottom-[var(--mc-under,0px)]";
 // On a pinned phone frame: the picture's own shape at the screen's height, centred, wider than
 // the screen (a chapter without its upright phone pair).
 const LAYER_COVER =
@@ -244,7 +250,11 @@ export default function SketchToFire({ chapter: c, bokeh = false }: { chapter: C
               )}
             </div>
           </div>
-          {bokeh && <OpenerBokeh />}
+          {bokeh && (
+            <div className={`pointer-events-none ${STAGE}`}>
+              <OpenerBokeh />
+            </div>
+          )}
           <OpenerParallax />
           <ScrollHint chapterId={c.anchor} />
         </div>

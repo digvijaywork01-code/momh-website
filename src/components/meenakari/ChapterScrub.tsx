@@ -4,7 +4,7 @@ import { headerLogo } from "./momhHeader";
 import { useEffect } from "react";
 import { mayAnimate, mayMoveAmbient, useMotion } from "./motion";
 import { ease, rng } from "./motesCore";
-import { BLEED_GROW, SCRUB } from "./effects";
+import { BLEED_GROW, SCRUB, UNDER_BAR, WORDS_LAG } from "./effects";
 import { onScrollFrame } from "./SmoothScroll";
 import { glowLine } from "./ChapterMotion";
 
@@ -13,7 +13,9 @@ import { glowLine } from "./ChapterMotion";
  * Cartier"; measured on Cartier's Haryma and Olorra pages, wf-content/cartier-study). Renders
  * nothing. Every effect follows the scroll position exactly, so it runs back on a scroll up, as
  * Cartier's scrub:true: the softness is the page's own glide (SmoothScroll), and each glided step
- * updates the effects in the same frame (onScrollFrame). Only the pointer lean eases.
+ * updates the effects in the same frame (onScrollFrame). Only the pointer lean eases. On a touch
+ * screen the words and the full-width picture's growing run on the way down only (ONE_WAY), the words
+ * a little behind the scroll (WORDS_LAG).
  *
  * Targets carry data-mc-scrub, a list of:
  * - words: the words (data-mc-w spans, Words.tsx) come into focus out of a blur, shuffled
@@ -83,6 +85,8 @@ type Target = {
   glowed: boolean;
   goal: Record<string, number>;
   shown: Record<string, number>;
+  /** On a touch screen, the furthest each one-way effect has come (ONE_WAY). */
+  best: Record<string, number>;
 };
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -98,6 +102,11 @@ const seedOf = (s: string) => Array.from(s).reduce((h, ch) => Math.imul(h ^ ch.c
 /** What Cartier's phone page does not run (its PinnedElement drift and fade, data-scroll-speed and
  *  PannedElement are laptop and desktop only: research/cartier-mobile-2026-10-28). */
 const PHONE_OFF = ["drift", "float", "pan", "fade"];
+/** On a touch screen these play on the way down only (user, 12 Dec, on an iPhone: "when scroll back they
+ *  again show the effect i want that effect one side ie on scroll down"): words stay in focus and the full-
+ *  width picture stays grown on a scroll up, until they are below the screen again, unseen. (The words'
+ *  fade at the logo goes by where they are, both ways, or they would lie under it.) */
+const ONE_WAY = ["reveal", "grow"];
 
 export default function ChapterScrub({ anchor }: Props) {
   const motion = useMotion();
@@ -140,6 +149,7 @@ export default function ChapterScrub({ anchor }: Props) {
         glowed: false,
         goal: {},
         shown: {},
+        best: {},
       };
     });
     if (targets.length === 0) return;
@@ -272,6 +282,17 @@ export default function ChapterScrub({ anchor }: Props) {
       if (t.kinds.has("bleed")) g.grow = along(top, vh, vh - Math.min(h, 0.75 * vh));
     };
 
+    // Those goals held at the furthest they have come, once every goal is set (ONE_WAY).
+    const latch = (t: Target, sy: number) => {
+      if (!touch) return;
+      const below = t.top - sy >= window.innerHeight + UNDER_BAR;
+      for (const key of ONE_WAY) {
+        if (t.goal[key] === undefined) continue;
+        t.best[key] = below ? 0 : Math.max(t.best[key] ?? 0, t.goal[key]);
+        t.goal[key] = t.best[key];
+      }
+    };
+
     const setStyle = (el: HTMLElement, prop: string, value: string) => {
       if (value) el.style.setProperty(prop, value);
       else el.style.removeProperty(prop);
@@ -367,6 +388,7 @@ export default function ChapterScrub({ anchor }: Props) {
         t.img?.style.removeProperty("will-change");
         t.goal = {};
         t.shown = {};
+        t.best = {};
       }
     };
 
@@ -378,6 +400,7 @@ export default function ChapterScrub({ anchor }: Props) {
       for (const t of targets) {
         if (!t.el.offsetParent) continue;
         goals(t, sy);
+        latch(t, sy);
         t.shown = { ...t.goal };
         write(t);
       }
@@ -385,18 +408,31 @@ export default function ChapterScrub({ anchor }: Props) {
 
     let raf = 0;
     let last = 0;
+    // On a touch screen the words come into focus a little behind the scroll (WORDS_LAG): whether any still
+    // are, and when they last moved on.
+    let lagging = false;
+    let laggedAt = 0;
     // Every effect where the page's scroll puts it, at once.
     const follow = (panned: boolean) => {
       const sy = window.scrollY;
+      const now = performance.now();
+      const lagDt = lagging ? Math.min(0.05, (now - laggedAt) / 1000) : 1 / 60;
+      laggedAt = now;
+      lagging = false;
       readLogoEdge();
       readPhoneLogo();
       for (const t of targets) {
         if (!t.el.offsetParent) continue;
         goals(t, sy);
+        latch(t, sy);
         let changed = panned && t.kinds.has("pan");
         for (const key of Object.keys(t.goal)) {
           if (t.goal[key] !== t.shown[key]) {
-            t.shown[key] = t.goal[key];
+            const was = t.shown[key] ?? t.goal[key];
+            if (touch && key === "reveal" && t.goal[key] - was > 0.004) {
+              t.shown[key] = ease(was, t.goal[key], lagDt, WORDS_LAG);
+              lagging = true;
+            } else t.shown[key] = t.goal[key];
             changed = true;
           }
         }
@@ -413,7 +449,7 @@ export default function ChapterScrub({ anchor }: Props) {
       pan.x = px;
       pan.y = py;
       follow(panned);
-      if (px !== pan.tx || py !== pan.ty) raf = requestAnimationFrame(frame);
+      if (px !== pan.tx || py !== pan.ty || lagging) raf = requestAnimationFrame(frame);
       else last = 0;
     };
     const kick = () => {
@@ -445,7 +481,10 @@ export default function ChapterScrub({ anchor }: Props) {
     ro.observe(section);
     window.addEventListener("scroll", kick, { passive: true });
     // Each glided step, in its own frame.
-    const unfollow = onScrollFrame(() => follow(false));
+    const unfollow = onScrollFrame(() => {
+      follow(false);
+      if (lagging) kick();
+    });
     document.addEventListener("pointermove", onPointer, { passive: true });
     document.documentElement.addEventListener("pointerleave", onLeave);
     window.addEventListener("resize", relayout);

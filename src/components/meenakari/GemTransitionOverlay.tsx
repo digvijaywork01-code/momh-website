@@ -57,7 +57,7 @@ export default function GemTransitionOverlay() {
           <feDisplacementMap in="SourceGraphic" in2="noise" scale={18} xChannelSelector="R" yChannelSelector="G" />
         </filter>
       </svg>
-      {/* .gem-transition */}
+      {/* .gem-transition (on an iPhone colourTransition.ts places it in the page while it plays, onPage) */}
       <div
         id={OVERLAY_ID}
         aria-hidden="true"

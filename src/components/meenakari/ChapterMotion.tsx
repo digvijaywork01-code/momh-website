@@ -2,7 +2,19 @@
 
 import { useEffect } from "react";
 import { mayAnimate, mayMoveAmbient, useMotion } from "./motion";
-import { BLEED_PARALLAX, EASE_SETTLE, INK_MASK, INK_REVEAL, LINE_GLOW, LINE_REVEAL, OPENER, OPENER_AFTER_COLOUR } from "./effects";
+import {
+  BLEED_PARALLAX,
+  EASE_SETTLE,
+  INK_MASK,
+  INK_REVEAL,
+  INK_TOUCH,
+  LINE_GLOW,
+  LINE_REVEAL,
+  OPENER,
+  OPENER_AFTER_COLOUR,
+  UNDER_BAR,
+} from "./effects";
+import { coverWithInk, type PhotoInk } from "./photoInk";
 import { CLEAR_EVENT, TRANSITION_ATTR } from "./colourTransition";
 import { idOf } from "./FocusOnHash";
 import { onScrollFrame } from "./SmoothScroll";
@@ -33,7 +45,12 @@ import { onScrollFrame } from "./SmoothScroll";
  *
  *    On laptops and desktops the lines are ChapterScrub's instead (26 Oct, Cartier: their
  *    words come into focus with the scroll), so this leaves any line with data-mc-scrub to
- *    it there; photos keep their ink reveal everywhere.
+ *    it there; photos keep their ink reveal there.
+ *
+ *
+ *    On a touch screen the photos have an effect of their own (8b), drawn another way and played on
+ *    the way down only, and a line shown there stays shown until it is below the screen again (user,
+ *    12 Dec, on an iPhone: "i want that effect one side ie on scroll down").
  *
  * Reduced motion: as for everyone (motion.ts). Save-Data and
  * "Pause motion": no parallax and no reveals (anything waiting is shown at once); the
@@ -202,13 +219,14 @@ export default function ChapterMotion({ anchor }: Props) {
     // Lines ChapterScrub reveals on laptops, desktops and phones are left to it there (its "words":
     // they follow the scroll, as Cartier's do).
     const scrubbing = (motion.desktop || motion.phone || motion.wide) && ambient;
-    // (Photos' ink is always this timed reveal, on every device: it plays on its own as a photo
+    // (With a mouse the photos' ink is always this timed reveal (on a touch screen: 8b): it plays on its own as a photo
     // arrives, so it is seen whole and the photo is never an empty box for long; user, 1 Nov, "plays
     // on arrival": tied to the scroll it either came up as an empty red box or spread mostly off the
     // screen.)
     const scrubbed = (el: HTMLElement) => el.dataset.mcReveal === "line" && el.hasAttribute("data-mc-scrub");
+    const touch = !motion.finePointer;
     const targets = Array.from(section.querySelectorAll<HTMLElement>("[data-mc-reveal]")).filter(
-      (el) => !(scrubbing && scrubbed(el)),
+      (el) => !(scrubbing && scrubbed(el)) && !(touch && el.dataset.mcReveal === "ink"),
     );
     // The reveals running now, each with what stops it.
     const running = new Map<HTMLElement, () => void>();
@@ -302,7 +320,8 @@ export default function ChapterMotion({ anchor }: Props) {
             if (e.isIntersecting) el.dataset.mcState = "done";
             else hide(el);
           } else if (!e.isIntersecting) {
-            if (state !== "pending") {
+            // (On a touch screen not one that has left over the top: it is there as it was on the way back.)
+            if (state !== "pending" && !(touch && e.boundingClientRect.top < window.innerHeight)) {
               running.get(el)?.();
               hide(el);
             }
@@ -318,13 +337,133 @@ export default function ChapterMotion({ anchor }: Props) {
       { threshold: [0, 0.01, 0.02, 0.05, 0.1, 0.2] },
     );
     targets.forEach((el) => io.observe(el));
+    // On a touch screen a line that left over the top is still shown when the chapter is closed there and
+    // opened again: below the screen now, it waits for its turn as on the first visit.
+    const onReopen = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== anchor) return;
+      for (const el of targets) {
+        const state = el.dataset.mcState;
+        if (!state || state === "pending" || el.getBoundingClientRect().top < window.innerHeight) continue;
+        running.get(el)?.();
+        hide(el);
+      }
+    };
+    if (touch) window.addEventListener("mc:chapter-open", onReopen);
     return () => {
       io.disconnect();
+      window.removeEventListener("mc:chapter-open", onReopen);
       Array.from(running.values()).forEach((stop) => stop());
       // Anything left waiting or half-way is shown: the static page is the floor.
       targets.forEach((el) => el.dataset.mcState !== "done" && show(el));
     };
-  }, [anchor, motion.ready, motion.desktop, motion.phone, motion.wide, ambient]);
+  }, [anchor, motion.ready, motion.finePointer, motion.desktop, motion.phone, motion.wide, ambient]);
+
+  // 8b. The photos on a touch screen (INK_TOUCH, photoInk.ts).
+  useEffect(() => {
+    const section = document.getElementById(anchor);
+    if (!section || !ambient || motion.finePointer) return;
+    type Photo = { slot: HTMLElement; img: HTMLElement | null; ink: PhotoInk | null; p: number };
+    const photos: Photo[] = Array.from(section.querySelectorAll<HTMLElement>("[data-mc-reveal=ink]")).map((slot) => ({
+      slot,
+      img: slot.querySelector<HTMLElement>("img"),
+      ink: null,
+      p: 1,
+    }));
+    if (photos.length === 0) return;
+    const colour = getComputedStyle(section).backgroundColor;
+    // p: 0 covered, 1 open. Covered, the photo itself is hidden too, so it cannot show early.
+    const cover = (t: Photo) => {
+      t.ink ??= coverWithInk(t.slot, colour);
+      if (!t.ink) return;
+      t.p = 0;
+      t.ink.draw(0);
+      if (t.img) t.img.style.opacity = "0";
+    };
+    const open = (t: Photo) => {
+      t.p = 1;
+      t.ink?.remove();
+      t.ink = null;
+      t.img?.style.removeProperty("opacity");
+    };
+    let raf = 0;
+    let last = 0;
+    let lastY = window.scrollY;
+    const update = () => {
+      const now = performance.now();
+      const dt = last ? Math.min(50, now - last) : 1000 / 60;
+      last = now;
+      const y = window.scrollY;
+      const down = Math.max(0, y - lastY);
+      lastY = y;
+      const vh = window.innerHeight;
+      let opening = false;
+      for (const t of photos) {
+        const r = t.slot.getBoundingClientRect();
+        // (A hidden chapter has no box: covered or open, as it was.)
+        if (r.width === 0) continue;
+        if (r.top >= vh + UNDER_BAR) {
+          if (t.p > 0) cover(t);
+          continue;
+        }
+        if (t.p >= 1) continue;
+        if (t.p === 0) {
+          if (vh - r.top < Math.min(INK_TOUCH.start * r.height, INK_TOUCH.startPx)) continue;
+          // Reached from above, or jumped past: there, with no effect.
+          if (r.top < 0) {
+            open(t);
+            continue;
+          }
+          t.img?.style.removeProperty("opacity");
+        }
+        t.p = Math.min(1, t.p + dt / INK_TOUCH.duration + down / (INK_TOUCH.screens * vh));
+        if (t.p >= 1 || r.bottom <= 0) open(t);
+        else {
+          t.ink?.draw(easeInOutSine(t.p) * INK_TOUCH.to);
+          opening = true;
+        }
+      }
+      if (opening) kick();
+      else if (!raf) last = 0;
+    };
+    const kick = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        update();
+      });
+    };
+    // Whatever is on screen as this starts is left as it is; what is below it waits, covered.
+    update();
+    // Each glided step, in its own frame (that frame's own turn is then done).
+    const unfollow = onScrollFrame(() => {
+      cancelAnimationFrame(raf);
+      raf = 0;
+      update();
+    });
+    window.addEventListener("scroll", kick, { passive: true });
+    window.addEventListener("mc:chapter-open", kick);
+    // (A turn of the screen gives the photos another size: the covered ones are covered afresh.)
+    const ro = new ResizeObserver(() => {
+      for (const t of photos) {
+        if (t.p > 0 || !t.ink) continue;
+        // (The chapter closed: nothing to measure, and the cover is right for its next opening.)
+        if (t.slot.clientWidth === 0) continue;
+        t.ink.remove();
+        t.ink = null;
+        cover(t);
+      }
+      kick();
+    });
+    ro.observe(section);
+    return () => {
+      ro.disconnect();
+      unfollow();
+      window.removeEventListener("scroll", kick);
+      window.removeEventListener("mc:chapter-open", kick);
+      cancelAnimationFrame(raf);
+      photos.forEach(open);
+    };
+  }, [anchor, ambient, motion.finePointer]);
 
   // 9. The plaque row on screen: <html data-mc-row-in>, under which the site's back-to-top button
   // steps aside on a phone (BackToTop; review, 29 Oct: at 390 it covered the fourth plaque by
