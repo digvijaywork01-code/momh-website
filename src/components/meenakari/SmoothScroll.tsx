@@ -17,7 +17,7 @@ import { idOf } from "./FocusOnHash";
  * The wheel is glided (and, on a touch screen, a finger: below), only where nothing else wants it: an
  * event another listener has taken, a pinch zoom, a sideways swipe, or one over a box that can still
  * scroll that way is left as it is. The keyboard, the scrollbar, find-in-page and every scroll a script makes stay native;
- * any such scroll stops the glide where the page is. smoothScrollTo glides to a point over a set time
+ * any such scroll stops the glide where the page is (on a touch screen only a script's: onScroll). smoothScrollTo glides to a point over a set time
  * (Cartier's clicks: 0.5 s + 0.3 s a screen, CSS ease), and a wheel takes over from it.
  *
  * Laptops and desktops (motion.desktop), and since 1 Dec phones and iPads too (motion.phone, motion.wide;
@@ -77,6 +77,11 @@ const FINGER = {
   /** /s: and glides there, closing 1 - e^(-glide x dt) of the way each frame (syncTouchLerp 0.075 x 60;
    *  measured 4.50: half way in 166 ms, 90% in 516 ms, 95% in 666 ms). */
   glide: 4.5,
+  /** A wheel or trackpad on a touch screen (an iPad's, or a browser's phone view): the page goes this share of
+   *  its delta and closes on it as under a finger (`drag`), Cartier's own there (wheelMultiplier 0.5 and, on a
+   *  touch screen, lerp 1: no glide). It had the laptop's glide and shorter way (SMOOTH), so a swipe in phone
+   *  view went a third as far as asked and trailed behind it (user, 12 Dec: "not smooth at all like cartier"). */
+  wheel: 0.5,
   /** ms after the lift of a drag (or of a touch that stopped a glide) whose click is not one. */
   click: 450,
 } as const;
@@ -201,7 +206,9 @@ export default function SmoothScroll({ anchors }: Props) {
         // exactly on the target, as Lenis's.
         const prev = current;
         current += (target - current) * (1 - Math.exp(-lambda * dt));
-        if (Math.round(current) === Math.round(target)) current = target;
+        // (On a touch screen also when nearer than shows: towards a target ending in .5 the steps stop short of
+        // that rounding at 90 and 120 Hz, and while it moves the next tap only catches the page; review, 12 Dec.)
+        if (Math.round(current) === Math.round(target) || (fingers && Math.abs(target - current) < 0.1)) current = target;
         vel = (current - prev) / (dt * 60);
       }
       (own.scrollTo as (options: ScrollToOptions) => void).call(window, { top: current, behavior: "instant" });
@@ -212,8 +219,7 @@ export default function SmoothScroll({ anchors }: Props) {
         last = 0;
         // At rest (Lenis's reset: a finger that rested before lifting throws nothing).
         vel = 0;
-        // (Under a finger the page's place is still this one's until its next move: onScroll.)
-        if (!dragging) written = Number.NaN;
+        written = Number.NaN;
       }
     };
     const start = () => {
@@ -234,6 +240,8 @@ export default function SmoothScroll({ anchors }: Props) {
     window.scrollBy = interrupting(own.scrollBy);
     Element.prototype.scrollIntoView = interrupting(own.intoView);
 
+    // How far a wheel moves the page and how fast it follows: a laptop's (SMOOTH), or a touch screen's (FINGER).
+    const wheel = fingers ? { share: FINGER.wheel, lambda: FINGER.drag } : { share: SMOOTH.wheel, lambda: SMOOTH.lambda };
     const onWheel = (e: WheelEvent) => {
       // The menu is open (its lock on the body, MobileNavDrawer): a script's scroll would still move
       // the page behind it, the browser's own wheel does not, and still scrolls the menu's list.
@@ -244,16 +252,21 @@ export default function SmoothScroll({ anchors }: Props) {
       // From where the page is: idle, or part way through a glide to a point (a wheel takes over
       // from it, from the point it has reached).
       if (!raf) target = current = window.scrollY;
-      else if (tween || lambda !== SMOOTH.lambda) target = current;
+      else if (tween || lambda !== wheel.lambda) target = current;
       tween = null;
-      lambda = SMOOTH.lambda;
-      target = Math.min(limit(), Math.max(0, target + e.deltaY * k * SMOOTH.wheel));
+      lambda = wheel.lambda;
+      target = Math.min(limit(), Math.max(0, target + e.deltaY * k * wheel.share));
       e.preventDefault();
       start();
     };
     // Any scroll this did not make (keys, scrollbar, a script) stops the glide where the page is (and a
-    // finger's drag goes on from there).
+    // finger's drag goes on from there). Not on a touch screen, where this moves the page until it is at rest
+    // whatever a scroll event says, as Lenis does on Cartier's page (it passes over them while it moves):
+    // Safari on an iPhone reports the page's place some frames late, and taken for another's scroll that
+    // stopped every flick dead at the lift, and the arrow's glide as it began (user, 12 Dec, video from an
+    // iPhone 15: 12 of 12 flicks). A finger, a script's own scroll and the menu still stop it, as above.
     const onScroll = () => {
+      if (fingers) return;
       if ((raf || dragging) && !Number.isNaN(written) && Math.abs(window.scrollY - written) > 1) stop();
     };
     goalNow = () => (raf ? target : window.scrollY);

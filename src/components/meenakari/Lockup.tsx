@@ -10,9 +10,10 @@ import { COPY, HERO_ID } from "./copy";
  * at its measured x, sized by its cap height (font-size-adjust: cap-height pins the cap
  * height whatever the face) and fitted to its drawn width with textLength. The face is
  * Cormorant, through font-serif (MeenakariColoursBlock FACE_VARS; the design's Caseopia had
- * no licence). "Fire" is slanted as in the design. The part's `unjoined` leaves the C out of
- * the shaping run (Caseopia drew the O inside the C; user, 2 Nov: "in live you place o inside
- * c"); Cormorant joins no letters, so it changes nothing now. textContent stays the plain word.
+ * no licence). "Fire" is slanted as in the design. Each word is one piece of text, with nothing
+ * inside it: Safari does not fit a <text> to its textLength once part of it is in a <tspan>. The C of
+ * "Colours" was (for Caseopia, which drew the O inside it), so on an iPhone the word came out a
+ * third too wide and ran into "Fire" (user, 12 Dec: "the text is overlapping").
  *
  * - As the hero H1: live text. The words are the heading's own, in reading order, with
  *   spaces between them, and aria-label gives the heading exactly.
@@ -43,7 +44,6 @@ const RING = "focus-visible:outline focus-visible:outline-2 focus-visible:outlin
 const SVG = "block size-full overflow-visible fill-current";
 const WORD = "font-[family-name:var(--font-serif)] font-normal uppercase [font-size-adjust:cap-height_var(--mc-cap)]";
 const SLANTED = "[font-synthesis:style]";
-const UNJOINED = "[font-variant-ligatures:none]";
 // Any heading the designer has not drawn: plain serif lettering (stand-in sizes).
 const PLAIN =
   "relative z-[2] mx-auto block max-w-full px-[var(--mc-p-side)] text-center font-[family-name:var(--font-serif)] font-normal " +
@@ -73,14 +73,7 @@ function Drawing({ spec }: { spec: LockupSpec }) {
             lengthAdjust="spacingAndGlyphs"
             className={p.italic ? `${WORD} ${SLANTED}` : WORD}
           >
-            {p.unjoined ? (
-              <>
-                <tspan className={UNJOINED}>{p.text.slice(0, p.unjoined)}</tspan>
-                {p.text.slice(p.unjoined)}
-              </>
-            ) : (
-              p.text
-            )}
+            {p.text}
           </text>
         </React.Fragment>
       ))}
