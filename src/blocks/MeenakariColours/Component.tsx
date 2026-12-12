@@ -7,11 +7,13 @@ import { toViewModel } from "@/components/meenakari/toViewModel";
 import { PAGE_SLUG } from "@/components/meenakari/copy";
 import HeroChooser from "@/components/meenakari/HeroChooser";
 import ChapterStage from "@/components/meenakari/ChapterStage";
+import FloatingBar from "@/components/meenakari/FloatingBar";
 import FocusOnHash from "@/components/meenakari/FocusOnHash";
 import TabletHeader from "@/components/meenakari/TabletHeader";
 import GemTransitionOverlay from "@/components/meenakari/GemTransitionOverlay";
 import HeroParallax from "@/components/meenakari/HeroParallax";
 import PlaquePress from "@/components/meenakari/PlaquePress";
+import TopStrip from "@/components/meenakari/TopStrip";
 import { vars } from "@/components/meenakari/layout1440";
 
 /*
@@ -80,11 +82,13 @@ export default function MeenakariColoursBlock({ block }: { block: MeenakariColou
     >
       <HeroChooser vm={vm} />
       <ChapterStage vm={vm} />
+      <FloatingBar />
       <FocusOnHash anchors={vm.chapters.map((c) => c.anchor)} />
       <TabletHeader anchors={vm.chapters.filter((c) => c.finished).map((c) => c.anchor)} allAnchors={vm.chapters.map((c) => c.anchor)} />
       <GemTransitionOverlay />
       <HeroParallax />
       <PlaquePress />
+      <TopStrip />
     </div>
   );
 }

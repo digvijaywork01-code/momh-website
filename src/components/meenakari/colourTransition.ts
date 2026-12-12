@@ -333,6 +333,29 @@ const setMask = (el: HTMLElement, value: string | null, size = "", position = ""
   }
 };
 
+/**
+ * On an iPhone (--mc-under, page.tsx) the overlay lies in the page while it plays, not fixed to the screen:
+ * from iOS 26 Safari draws nothing fixed under its floating bar, so the film stopped short of the screen's
+ * bottom with the plaster under it, and it takes the colour of a fixed layer taller than the window for the
+ * strip behind the clock, and keeps it (both in the user's second video, 12 Dec). It starts at the top of
+ * what is on screen, moves with the scroll (the page switches under it), and reaches under the bar. Returns
+ * what puts it back.
+ */
+function onPage(overlay: HTMLElement): () => void {
+  const under = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--mc-under")) || 0;
+  if (under <= 0) return () => undefined;
+  const follow = () => {
+    overlay.style.top = `${window.scrollY}px`;
+  };
+  Object.assign(overlay.style, { position: "absolute", bottom: "auto", height: `calc(100lvh + ${under}px)` });
+  follow();
+  window.addEventListener("scroll", follow, { passive: true });
+  return () => {
+    window.removeEventListener("scroll", follow);
+    Object.assign(overlay.style, { position: "", top: "", bottom: "", height: "" });
+  };
+}
+
 /** The gem's video if it has one and can play it now, else the smoke. Returns a function that
  *  cancels it at once. */
 export function playGemTransition(options: Options): () => void {
@@ -367,6 +390,7 @@ function playSmokeTransition({ x, y, gem, onCovered, onDone }: Options): () => v
   let raf = 0;
   let done = false;
   let worker: Smoke | null = null;
+  const offPage = onPage(overlay);
 
   overlay.style.setProperty("--origin-x", `${x}px`);
   overlay.style.setProperty("--origin-y", `${y}px`);
@@ -382,7 +406,8 @@ function playSmokeTransition({ x, y, gem, onCovered, onDone }: Options): () => v
   const startSmoke = (s: Smoke) => {
     worker = s;
     const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    // (The overlay's own height: taller than the window under Safari's floating bar, onPage.)
+    const vh = Math.max(window.innerHeight, overlay.offsetHeight);
     const scale = Math.min(0.75, Math.sqrt(420_000 / (vw * vh)));
     layers.forEach((el) => (el.style.visibility = "hidden"));
     overlay.append(s.canvas);
@@ -480,6 +505,7 @@ function playSmokeTransition({ x, y, gem, onCovered, onDone }: Options): () => v
       if (el.dataset.gemLayer === "smoke") el.style.backgroundImage = "";
     });
     setMask(overlay, null);
+    offPage();
     overlay.style.transition = "";
     overlay.style.visibility = "hidden";
     overlay.style.opacity = "";
@@ -564,14 +590,14 @@ function playSmokeTransition({ x, y, gem, onCovered, onDone }: Options): () => v
  * - The smoke's contract: one at a time, the returned function cancels it at once,
  *   data-mc-transition while it shows, CLEAR_EVENT as it starts to clear.
  */
-const VIDEOS: Partial<Record<Gem, { url: string; back: string }>> = {
-  // `back`: the video's last frame, measured (30 Oct).
-  ruby: { url: "/meenakari-transition-ruby.mp4", back: "rgb(140, 16, 10)" },
+const VIDEOS: Partial<Record<Gem, { url: string; back: string; top: string }>> = {
+  // `back`: the video's last frame, measured (30 Oct). `top`: along its top edge, on average, as a browser shows it (TopStrip).
+  ruby: { url: "/meenakari-transition-ruby.mp4", back: "rgb(140, 16, 10)", top: "rgb(205, 44, 16)" },
 };
-const VIDEO_DELAY_MS = 100;
+export const VIDEO_DELAY_MS = 100;
 const VIDEO_IN_MS = 150;
 const VIDEO_SWITCH_MS = 1200;
-const VIDEO_OUT_MS = 1500;
+export const VIDEO_OUT_MS = 1500;
 const VIDEO_WAIT_MS = 400;
 /** On a touch screen the video has longer (owner, 1 Dec, on a phone through the share link: "most
  *  of the time shows previous gradient effect not video transition effect"): a phone may still be
@@ -581,7 +607,7 @@ const VIDEO_WAIT_TOUCH_MS = 900;
 /** A touch screen: no mouse or trackpad that hovers (motion.ts finePointer). */
 const touchScreen = () => !window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 
-type Clip = { video: HTMLVideoElement; back: string; inUse: boolean };
+type Clip = { video: HTMLVideoElement; back: string; top: string; inUse: boolean };
 const clips = new Map<Gem, Clip>();
 
 /** The gem's video, made on first use (its bytes fetched into memory, or else streamed); null
@@ -597,7 +623,7 @@ function clipFor(gem: Gem): Clip | null {
   video.setAttribute("playsinline", "");
   video.preload = "auto";
   video.style.cssText = "position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:cover;";
-  const clip: Clip = { video, back: source.back, inUse: false };
+  const clip: Clip = { video, back: source.back, top: source.top, inUse: false };
   // A touch screen warms the video once its bytes are in: an iPhone decodes nothing until a video
   // plays, so the first tap's play() could miss VIDEO_WAIT_TOUCH_MS. It plays muted for a moment,
   // off the page, and goes back to its start (unless a tap's transition has taken it meanwhile).
@@ -649,6 +675,7 @@ function playVideoTransition(clip: Clip, overlay: HTMLElement, options: Options)
   let done = false;
   let shown = false;
   let smoke: (() => void) | null = null;
+  let offPage: () => void = () => undefined;
 
   const reset = () => {
     if (done) return;
@@ -661,6 +688,8 @@ function playVideoTransition(clip: Clip, overlay: HTMLElement, options: Options)
       back.remove();
       video.remove();
       layers.forEach((el) => (el.style.visibility = ""));
+      offPage();
+      delete overlay.dataset.top;
       overlay.style.transition = "";
       overlay.style.visibility = "hidden";
       overlay.style.opacity = "";
@@ -702,6 +731,8 @@ function playVideoTransition(clip: Clip, overlay: HTMLElement, options: Options)
       shown = true;
       layers.forEach((el) => (el.style.visibility = "hidden"));
       overlay.append(back, video);
+      offPage = onPage(overlay);
+      overlay.dataset.top = clip.top;
       overlay.style.transition = "none";
       overlay.style.clipPath = "none";
       overlay.style.opacity = "0";

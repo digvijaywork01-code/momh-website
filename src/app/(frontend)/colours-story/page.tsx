@@ -66,6 +66,19 @@ const PAGE_CLASSES = [
   '[@media(max-width:1023px)]:[html:has(&)_body]:!h-auto [@media(max-width:1023px)]:[html:has(&)_body]:![overscroll-behavior:auto]',
   '[@media(max-width:1023px)]:[html:has(&)_#scroll-container]:!h-auto [@media(max-width:1023px)]:[html:has(&)_#scroll-container]:![overflow-y:visible]',
   '[@media(max-width:1023px)]:[html:has(&)_#scroll-container]:![overscroll-behavior:auto]',
+  // iPhones held upright only (@supports: iOS alone has -webkit-touch-callout). From iOS 26 Safari floats
+  // its bar over the page and shows the page down to the screen's own bottom edge: about 50px past 100lvh
+  // and 90px past 100svh, measured on a video from an iPhone (user, 12 Dec: the footer under the plaques,
+  // a red strip under the jewellery). --mc-under: how much further the opener goes there (SketchToFire),
+  // and the colour film (colourTransition.ts onPage); --mc-hero-h: the plaques' screen (HeroChooser).
+  // In a browser whose bars do not float (FloatingBar) the plaques' screen stays as it was; the rest is
+  // under those bars, unseen. --mc-ground-h: the plaster's height, the same in both (HeroChooser).
+  '[@supports(-webkit-touch-callout:none)]:[@media(max-width:599px)_and_(orientation:portrait)]:[html:has(&)]:[--mc-under:72px]',
+  '[@supports(-webkit-touch-callout:none)]:[@media(max-width:599px)_and_(orientation:portrait)]:[html:has(&)]:[--mc-ground-h:calc(100lvh+72px)]',
+  '[@supports(-webkit-touch-callout:none)]:[@media(max-width:599px)_and_(orientation:portrait)]:[html:has(&):not([data-mc-solid-bar])]:[--mc-hero-h:calc(100lvh+72px)]',
+  // And at the page's end what shows under that bar, below the footer, is <html>'s own ground: the footer's
+  // black, not white (the same video). The strip behind the clock: TopStrip.
+  '[@supports(-webkit-touch-callout:none)]:[@media(max-width:599px)_and_(orientation:portrait)]:[html:has(&)]:bg-black',
 ].join(' ')
 
 /**

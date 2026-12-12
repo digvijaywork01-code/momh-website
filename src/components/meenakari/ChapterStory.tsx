@@ -153,10 +153,11 @@ export function StoryOpening({ chapter: c }: Props) {
           pb: STORY.openingPad.bottom,
         }),
         ...(phone && {
-          // (Half the pinned frame's height, the screen's with the browser's bars hidden: SketchToFire.)
-          "--mc-pull-tall": `max(${PULL_MIN}px, 50lvh + 24px - 100% * ${((0.34 * phone.height) / phone.width).toFixed(4)})`,
-          "--mc-pull-tall-v": `max(${PULL_MIN}px, 50lvh + 24px - 100vw * ${((0.34 * phone.height) / phone.width).toFixed(4)})`,
-          "--mc-pull-wide": `max(${PULL_MIN}px, 12lvh + 24px)`,
+          // (Half the pinned frame's height, the screen's with the browser's bars hidden, and the frame's part
+          // behind a floating bar, --mc-under: SketchToFire.)
+          "--mc-pull-tall": `calc(max(${PULL_MIN}px, 50lvh + 24px - 100% * ${((0.34 * phone.height) / phone.width).toFixed(4)}) + var(--mc-under, 0px))`,
+          "--mc-pull-tall-v": `calc(max(${PULL_MIN}px, 50lvh + 24px - 100vw * ${((0.34 * phone.height) / phone.width).toFixed(4)}) + var(--mc-under, 0px))`,
+          "--mc-pull-wide": `calc(max(${PULL_MIN}px, 12lvh + 24px) + var(--mc-under, 0px))`,
         }),
       }}
     >

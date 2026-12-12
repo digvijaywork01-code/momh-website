@@ -398,9 +398,9 @@ export default function SmoothScroll({ anchors }: Props) {
     };
     // The click a drag's lift (or a touch that stopped a glide) would still send: none, as natively.
     const onClick = (e: MouseEvent) => {
+      // (Whatever the click calls itself: only a finger sets noClickUntil, and Safari on an iPhone calls a
+      // finger's click a mouse's; 12 Dec.)
       if (performance.now() > noClickUntil) return;
-      const type = (e as Partial<PointerEvent>).pointerType;
-      if (type && type !== "touch" && type !== "pen") return;
       noClickUntil = 0;
       e.preventDefault();
       e.stopPropagation();

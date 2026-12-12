@@ -40,7 +40,8 @@ import { scrollGoal, smoothScrollTo } from "./SmoothScroll";
  * Scroll to Discover button and text a little upward and change the text colour to white").
  * Those 56px are up from the visible screen's bottom, not the frame's: the pinned frame is 100lvh
  * tall (SketchToFire FRAME), so with the browser's bars showing 100lvh-100svh of it lies under them
- * (review, 2 Nov: the arrow was behind iPhone Safari's toolbar). Where there is less room the gap
+ * (review, 2 Nov: the arrow was behind iPhone Safari's toolbar), and the frame's part behind a floating
+ * bar under that (--mc-under, SketchToFire). Where there is less room the gap
  * shrinks, to 8px at least, rather than reach the jewellery: 68px is the hint's own 56px and 12px
  * clear of the pearl, which ends 50lvh + 52vw down. The 52vw is Kabutri Laal's upright picture (941
  * x 1672, as wide as the screen and centred top to bottom, its lowest pearl about 79.5% down:
@@ -53,7 +54,7 @@ const HINT =
   "pointer-events-none absolute inset-x-0 bottom-[calc(18*var(--hu))] z-[4] hidden flex-col items-center lg:[@media_not_all_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)]:flex " +
   "[--hu:min(var(--mc-u),calc(100svh/900))] [--hint-fg:#fff] [--hint-bg:var(--hint-ink)] text-[color:var(--hint-fg)] " +
   "[html[data-header-tone=dark]_&]:[--hint-fg:var(--hint-ink)] [html[data-header-tone=dark]_&]:[--hint-bg:var(--hint-paper)] " +
-  "[html[data-mc-phone-pin]_&]:flex [html[data-mc-phone-pin]_&]:bottom-[calc(100lvh-100svh+max(8px,min(56px,100svh-50lvh-52vw-68px)))] [html[data-mc-phone-pin]_&]:[--hu:1px] " +
+  "[html[data-mc-phone-pin]_&]:flex [html[data-mc-phone-pin]_&]:bottom-[calc(var(--mc-under,0px)+100lvh-100svh+max(8px,min(56px,100svh-50lvh-52vw-68px)))] [html[data-mc-phone-pin]_&]:[--hu:1px] " +
   "[transition:opacity_200ms_cubic-bezier(.445,.05,.55,.95),visibility_200ms,color_400ms] " +
   "data-[away=true]:invisible data-[away=true]:opacity-0 [[data-mc-kept]_&]:invisible [[data-mc-kept]_&]:opacity-0 " +
   "data-[away=true]:[transition:opacity_500ms_cubic-bezier(.445,.05,.55,.95),visibility_500ms,color_400ms] ";

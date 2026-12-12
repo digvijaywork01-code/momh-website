@@ -186,6 +186,9 @@ const GLIDE_IDLE_MS = 600;
 /** On a touch screen, this far through the reveal counts as through it (the drawing is whole by then:
  *  a glide can come to rest a fraction of a pixel short of the pin's end). */
 const OPENED_AT = 0.99;
+/** Room around the arrow and its words, px, within which a finger's tap is theirs: the arrow is 34 px
+ *  wide, and a tap 17 px beside its middle missed it (user, 12 Dec). */
+const ARROW_ROOM = 20;
 /** The sketch page on a touch screen (the drawing kept and still pinned at the top, the page at or above
  *  the pin's end): the first scroll down glides on to the next section, its top under the site's header
  *  (owner, 2 Dec: "Remove click to discover on sketch page and show the next section when user scroll
@@ -1601,11 +1604,27 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
     const onFingerScroll = () => {
       if (touchAt) fingerTo(touchAt.x - (window.scrollX - touchAt.sx), touchAt.y - (window.scrollY - touchAt.sy));
     };
-    // Whether a click came from a mouse: by its pointer's type where the browser gives one, else when no
-    // finger touched just before it.
+    // Whether a click came from a mouse: never just after a finger touched, else by its pointer's type
+    // where the browser gives one. (Safari on an iPhone calls a finger's tap a mouse's click, Chrome there a
+    // touch: a tap beside the arrow started the glide with the chapter not opened, so the name came in over
+    // the photo for 4 s and went again; user, 12 Dec, video from an iPhone.)
     const byMouse = (e: MouseEvent) => {
+      if (performance.now() - touchedAt <= 1000) return false;
       const type = (e as Partial<PointerEvent>).pointerType;
-      return type ? type === "mouse" : performance.now() - touchedAt > 1000;
+      return type ? type === "mouse" : true;
+    };
+    // Opens the drawing on a touch screen held at its photo: the glide, and the chapter counts as opened
+    // (a glide without that is put back to the top by scrub at every step).
+    const openDrawing = () => {
+      load();
+      if (!glideIn()) return false;
+      opened.current = true;
+      gliding = true;
+      hold(true);
+      glideIdle();
+      // (The hint stops: the drawing opens.)
+      ghostCheck();
+      return true;
     };
     // The arrow, when a point is on it or on its words (ScrollHint; the words take no pointer, so a tap on
     // them reaches the frame), with a little room around each, while they show.
@@ -1616,7 +1635,7 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
       if (!hint || !button || hint.dataset.away === "true" || frame.hasAttribute("data-mc-kept")) return null;
       for (const el of [hint.querySelector("p"), button]) {
         const r = el?.getBoundingClientRect();
-        if (r && r.width > 0 && x >= r.left - 12 && x <= r.right + 12 && y >= r.top - 12 && y <= r.bottom + 12) return button;
+        if (r && r.width > 0 && x >= r.left - ARROW_ROOM && x <= r.right + ARROW_ROOM && y >= r.top - ARROW_ROOM && y <= r.bottom + ARROW_ROOM) return button;
       }
       return null;
     };
@@ -1630,6 +1649,10 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
       landing = false;
       if (holdHere() && !byMouse(e)) {
         arrowAt(e.clientX, e.clientY)?.click();
+        return;
+      }
+      if (holdHere() && !opened.current) {
+        openDrawing();
         return;
       }
       load();
@@ -1654,15 +1677,7 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
       if ((e as CustomEvent<string>).detail !== chapterId) return;
       landing = false;
       if (holdHere() && !opened.current) {
-        load();
-        if (!glideIn()) return;
-        e.preventDefault();
-        opened.current = true;
-        gliding = true;
-        hold(true);
-        glideIdle();
-        // (The hint stops: the drawing opens.)
-        ghostCheck();
+        if (openDrawing()) e.preventDefault();
         return;
       }
       if (glideIn()) e.preventDefault();
@@ -1767,7 +1782,8 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
   // moment later lost its drawing and its "Click to discover" for good (user, 12 Dec: "WHere is click to
   // discover?", Chrome put into phone view without a refresh).
   // With the chapter's upright phone pair, LAYER_PHONE may also lift the picture so the name stays 48px
-  // above the frame's bottom; the canvas follows that lift too (LAYER_PHONE's min() turned round, and
+  // above the frame's bottom (100lvh down; under that the frame's part behind a floating bar, --mc-under,
+  // SketchToFire, which the canvas covers too); the canvas follows that lift too (LAYER_PHONE's min() turned round, and
   // today's rule under the same media query where LAYER_PHONE turns to the landscape picture), or it
   // ended up to 26px short of the frame's bottom, a straight line under the name (test, 30 Nov, 740 x 951).
   return (
@@ -1782,7 +1798,7 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
           ? "[html[data-mc-phone-pin]_&]:top-[calc(max((100%_-_100lvh)/2,0.84*100%_+_48px_-_100lvh)_-_1px)] " +
             "[@media(max-width:1023px)_and_(min-aspect-ratio:791/1000)]:[html[data-mc-phone-pin]_&]:!top-[calc((100%-100lvh)/2-1px)] [@media(min-width:1024px)_and_(max-width:1366.98px)_and_(orientation:portrait)_and_(hover:none)_and_(min-aspect-ratio:791/1000)]:[html[data-mc-phone-pin]_&]:!top-[calc((100%-100lvh)/2-1px)] "
           : "[html[data-mc-phone-pin]_&]:top-[calc((100%-100lvh)/2-1px)] ") +
-        "[html[data-mc-phone-pin]_&]:h-[calc(100lvh+2px)]"
+        "[html[data-mc-phone-pin]_&]:h-[calc(100lvh+2px+var(--mc-under,0px))]"
       }
     />
   );
