@@ -676,7 +676,7 @@ export default function InkWash({ sketch = null }: { sketch?: ImageVM | null }) 
   // lost on cleanup.
   return (
     <canvas
-      key={`${phone ? "phone" : "wide"}-${epoch}`}
+      key={`${phone ? "phone" : "wide"}-${sketchUrl}-${epoch}`}
       ref={ref}
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 block h-full w-full"

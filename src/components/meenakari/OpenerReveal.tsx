@@ -3,6 +3,7 @@
 import React, { useEffect, useRef } from "react";
 import { getImageProps } from "next/image";
 import type { ImageVM } from "./toViewModel";
+import { clearBox, emptyBox, growBox, inkToBytes, spreadInk } from "./inkField";
 import { mayAnimate, mayMoveAmbient, useMotion } from "./motion";
 import { TRANSITION_ATTR } from "./colourTransition";
 import { idOf } from "./FocusOnHash";
@@ -568,6 +569,8 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
     const mask = new Float32Array(MASK_W * MASK_H);
     const tmp = new Float32Array(MASK_W * MASK_H);
     const bytes = new Uint8Array(MASK_W * MASK_H);
+    // Where the field holds ink (inkField.ts): only those cells are worked on.
+    const inkBox = emptyBox();
     const aspect = art.width / art.height;
     // The picture itself (the canvas covers the whole frame around it).
     const picture = frame.querySelector<HTMLElement>("img[data-mc-prefetch]");
@@ -722,6 +725,7 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
       // Start from an empty field (nothing is laid while the drawing loads).
       mask.fill(0);
       bytes.fill(0);
+      clearBox(inkBox);
       prev = null;
       head = null;
       last = 0;
@@ -788,6 +792,7 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
       const x1 = Math.min(MASK_W - 1, Math.ceil(mx + r * 2.4));
       const y0 = Math.max(0, Math.floor(my - r * 2.4));
       const y1 = Math.min(MASK_H - 1, Math.ceil(my + r * 2.4));
+      growBox(inkBox, x0, y0, x1, y1);
       for (let y = y0; y <= y1; y++) {
         for (let x = x0; x <= x1; x++) {
           const d2 = (x - mx) ** 2 + (y - my) ** 2;
@@ -896,25 +901,8 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
       const self = 1 - 4 * s;
       const keep = Math.exp(-dt / subs / TRAIL_FADE_S);
       const drain = (INK_DRAIN * dt) / subs;
-      for (let sub = 0; sub < subs; sub++) {
-        for (let y = 0; y < MASK_H; y++) {
-          for (let x = 0; x < MASK_W; x++) {
-            const i = y * MASK_W + x;
-            const l = mask[x > 0 ? i - 1 : i];
-            const rr = mask[x < MASK_W - 1 ? i + 1 : i];
-            const t = mask[y > 0 ? i - MASK_W : i];
-            const b = mask[y < MASK_H - 1 ? i + MASK_W : i];
-            tmp[i] = Math.max(0, (mask[i] * self + (l + rr + t + b) * s) * keep - drain);
-          }
-        }
-        mask.set(tmp);
-      }
-      let max = 0;
-      for (let i = 0; i < mask.length; i++) {
-        if (mask[i] < 0.004) mask[i] = 0;
-        if (mask[i] > max) max = mask[i];
-        bytes[i] = 255 * (1 - Math.exp(-mask[i]));
-      }
+      for (let sub = 0; sub < subs; sub++) spreadInk(mask, tmp, MASK_W, MASK_H, inkBox, self, s, keep, drain);
+      const max = inkToBytes(mask, bytes, MASK_W, inkBox);
       return { max, feeding, ghosting };
     };
 
@@ -1116,6 +1104,7 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
         if (state === "photo" && !settled) {
           mask.fill(0);
           bytes.fill(0);
+          clearBox(inkBox);
           clear();
         }
       }
@@ -1264,6 +1253,7 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
       head = null;
       mask.fill(0);
       bytes.fill(0);
+      clearBox(inkBox);
       cancelAnimationFrame(raf);
       raf = 0;
       last = 0;
@@ -1771,14 +1761,18 @@ export default function OpenerReveal({ sketch, sketchPhone = null }: Props) {
   // hairline of the photo; up and down, from the screen's top (half the screen less half the
   // picture above an upright phone picture shorter than the screen, LAYER_PHONE; else 0: the
   // layer's own height, so a classic scrollbar's width cannot shift it) and a screen tall, a pixel
-  // over each. A new canvas whenever the mode changes: the old one's context is lost on cleanup.
+  // over each. A new canvas whenever the mode changes: the old one's context is lost on cleanup, and the
+  // browser gives it back for the same canvas, still lost. So the key holds all that starts the effect
+  // again: with the layout alone in it, a screen that turned into a phone first and a touch screen a
+  // moment later lost its drawing and its "Click to discover" for good (user, 12 Dec: "WHere is click to
+  // discover?", Chrome put into phone view without a refresh).
   // With the chapter's upright phone pair, LAYER_PHONE may also lift the picture so the name stays 48px
   // above the frame's bottom; the canvas follows that lift too (LAYER_PHONE's min() turned round, and
   // today's rule under the same media query where LAYER_PHONE turns to the landscape picture), or it
   // ended up to 26px short of the frame's bottom, a straight line under the name (test, 30 Nov, 740 x 951).
   return (
     <canvas
-      key={phone ? "phone" : "wide"}
+      key={`${phone ? "phone" : "wide"}-${touchOpen ? "touch" : "mouse"}-${art.url}`}
       ref={ref}
       aria-hidden="true"
       className={

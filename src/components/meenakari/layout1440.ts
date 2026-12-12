@@ -128,8 +128,6 @@ export type LockupPart = {
   capTop: number;
   cap: number;
   italic?: boolean;
-  /** How many first letters stay out of the face's joined pairs, where the design draws them apart. */
-  unjoined?: number;
 };
 export type LockupSpec = { w: number; h: number; parts: readonly LockupPart[] };
 /**
@@ -146,7 +144,7 @@ export const LOCKUPS: Record<string, LockupSpec> = {
     h: 170,
     parts: [
       { text: "The", x: 0, w: 85.75, capTop: 49.25, cap: 41.0 }, // baseline 90.25
-      { text: "Colours", x: 110, w: 509.5, capTop: 0, cap: 93.5, unjoined: 1 }, // baseline 93.5; C and O apart, L-O and R-S joined
+      { text: "Colours", x: 110, w: 509.5, capTop: 0, cap: 93.5 }, // baseline 93.5
       { text: "of", x: 583.25, w: 64.75, capTop: 128.5, cap: 41.5 }, // baseline 170
       { text: "Fire", x: 684.25, w: 290.0, capTop: 58.5, cap: 110.5, italic: true }, // baseline 169
     ],

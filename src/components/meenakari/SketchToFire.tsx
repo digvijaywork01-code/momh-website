@@ -95,7 +95,15 @@ const PIN = "hidden [html[data-header-links]_&]:landscape:block [html[data-mc-ph
 // edge) and softened. Taller than the frame, so the softening never fades at the top or
 // bottom, and wider than its half, so the parallax's sideways shift never opens an edge. Seen
 // only past the mirrored stone (extremely wide screens).
-const EDGE = "pointer-events-none absolute -inset-y-16 w-[calc(50%+2rem)] bg-no-repeat bg-[length:20000%_100%] blur-[28px]";
+// Up to a screen 2 by 1 the picture and its mirrored stone cover it (they reach 2.2 by 1), and Safari ran this
+// blur again at every step of the scroll, unseen: 14 frames a second over the opener, 60 without it (user,
+// 12 Dec, video from an iPhone 15: "there is problem in scrolling"; measured in WebKit at 393 x 659 and
+// 1440 x 789). So there it is off on touch screens, and not softened under a mouse, where the parallax's
+// sideways shift (OpenerParallax) still uncovers up to 27px of it.
+const EDGE =
+  "pointer-events-none absolute -inset-y-16 w-[calc(50%+2rem)] bg-no-repeat bg-[length:20000%_100%] blur-[28px] " +
+  "[@media(max-aspect-ratio:2/1)]:[filter:none] " +
+  "[@media(hover:none)_and_(max-aspect-ratio:2/1)]:hidden [@media(pointer:coarse)_and_(max-aspect-ratio:2/1)]:hidden";
 /** A small copy of the picture is plenty for its stretched edges (and fewer rows, softened,
  *  leave no streaks even on an ultrawide screen). */
 const EDGE_PX = 48;
